@@ -51,11 +51,43 @@ The package provides `systemctl` and conflicts with `systemd`.
 
 ### Release tarball
 
-The AUR package above is the recommended path; it installs into `/usr/bin`.
+The AUR package above is the recommended path on Arch; it installs into `/usr/bin`.
 Each release at `https://github.com/0cool-f/fake-systemd/releases` ships static tarballs
 `fake-systemd-<version>-<target>.tar.gz` for `x86_64-linux-musl`, `aarch64-linux-musl`,
-`arm-linux-musleabihf`, `riscv64-linux-musl` and `x86-linux-musl`, plus `SHA256SUMS` signed with
-[cosign](https://github.com/sigstore/cosign) (keyless, Sigstore). Verify, then install:
+`arm-linux-musleabihf`, `riscv64-linux-musl` and `x86-linux-musl`, an `install.sh`, and `SHA256SUMS`
+(covering the tarballs and `install.sh`) signed with [cosign](https://github.com/sigstore/cosign)
+(keyless, Sigstore).
+
+#### Install script
+
+`install.sh` runs on any POSIX shell with BusyBox tools, picks the tarball for the machine, checks its
+checksum (and the signature of `SHA256SUMS` when `cosign` is installed), and installs `fake-systemd`,
+`systemctl` and `journalctl` into `/usr/bin`:
+
+```sh
+curl -fsSLO https://github.com/0cool-f/fake-systemd/releases/latest/download/install.sh
+doas sh install.sh    # or sudo
+```
+
+To verify the script itself first, check it against the signed `SHA256SUMS` of the same release:
+
+```sh
+base=https://github.com/0cool-f/fake-systemd/releases/latest/download
+curl -fsSLO "$base/SHA256SUMS" && curl -fsSLO "$base/SHA256SUMS.sigstore.json"
+cosign verify-blob --bundle SHA256SUMS.sigstore.json \
+    --certificate-identity-regexp '^https://github.com/0cool-f/fake-systemd/\.github/workflows/release\.yml@refs/tags/v' \
+    --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS
+sha256sum --check --ignore-missing SHA256SUMS
+```
+
+Options: `--version X.Y.Z`, `--target TARGET`, `--root DIR` (chroots and image builds),
+`--from DIR` (offline install from downloaded files), `--require-signature` (fail without `cosign`),
+`--force` (replace an existing `systemctl` that is not fake-systemd), `--uninstall` (leaves the
+generated service files and `/var/lib/fake-systemd`), `--dry-run`.
+
+#### Manual installation
+
+Verify, then install by hand:
 
 ```sh
 version=0.1.0
