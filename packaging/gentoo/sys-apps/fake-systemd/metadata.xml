@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE pkgmetadata SYSTEM "https://www.gentoo.org/dtd/metadata.dtd">
+<pkgmetadata>
+	<maintainer type="person">
+		<email>0cool-f@users.noreply.github.com</email>
+		<name>0cool-f</name>
+	</maintainer>
+	<longdescription>
+		A systemctl and journalctl compatibility layer for systems that do not run
+		systemd. It is a single static multi-call binary that translates systemd
+		unit operations to the init system in use (OpenRC, runit, s6, dinit and others).
+	</longdescription>
+	<upstream>
+		<remote-id type="github">0cool-f/fake-systemd</remote-id>
+	</upstream>
+</pkgmetadata>
