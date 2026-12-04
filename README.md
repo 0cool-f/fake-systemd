@@ -787,7 +787,6 @@ tests/e2e/procd/run.sh                                                       # r
 tests/e2e/finit/run.sh                                                       # real finit as PID 1 in a Debian container
 tests/e2e/shepherd/run.sh                                                    # real shepherd daemon in a Debian container
 tests/e2e/nosh/run.sh                                                        # real nosh converter and service manager in a Debian container
-packaging/aur/test.sh                                                        # AUR package: makepkg and namcap
 ```
 
 ## License

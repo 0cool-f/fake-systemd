@@ -1,5 +1,0 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
-FROM docker.io/library/archlinux:base-20261108.0.623074@sha256:d4594bb2300cba11f41c2f27923eb56f63d9988909c402f9c95517d1e362c899
-
-RUN pacman -Syu --noconfirm --disable-sandbox base-devel namcap \
-    && useradd -m builder

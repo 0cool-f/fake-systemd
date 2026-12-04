@@ -74,50 +74,11 @@ jobs:
   aur:
     needs: publish
     if: "!contains(github.ref_name, '-')"
-    runs-on: ubuntu-latest
-    environment: aur
     permissions:
       contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Fetch the release checksums
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_name }}
-        run: gh release download "$TAG" --pattern SHA256SUMS --dir release
-      - name: Render PKGBUILD and .SRCINFO
-        env:
-          TAG: ${{ github.ref_name }}
-          OWNER: ${{ github.repository_owner }}
-          MAINTAINER: ${{ vars.AUR_MAINTAINER }}
-        run: |
-          version=${TAG#v}
-          sum() { awk -v f="fake-systemd-$version-$1.tar.gz" '$2 == f { print $1 }' release/SHA256SUMS; }
-          mkdir pkg
-          VERSION=$version SHA256_X86_64=$(sum x86_64-linux-musl) SHA256_AARCH64=$(sum aarch64-linux-musl) \
-              packaging/aur/render.sh > pkg/PKGBUILD
-          packaging/aur/srcinfo.sh pkg
-      - name: Push to the AUR
-        env:
-          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
-          TAG: ${{ github.ref_name }}
-        run: |
-          install -d -m 700 ~/.ssh
-          printf '%s\n' "$AUR_SSH_PRIVATE_KEY" > ~/.ssh/aur
-          chmod 600 ~/.ssh/aur
-          grep -v '^#' packaging/aur/known_hosts > ~/.ssh/known_hosts
-          export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/aur -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$HOME/.ssh/known_hosts"
-          git clone ssh://aur@aur.archlinux.org/fake-systemd-bin.git aur-repo
-          cp pkg/PKGBUILD pkg/.SRCINFO aur-repo/
-          cd aur-repo
-          git add PKGBUILD .SRCINFO
-          if git diff --cached --quiet; then
-            echo "AUR repository already up to date"
-            exit 0
-          fi
-          git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com \
-              commit -m "Update to ${TAG#v}"
-          git push origin HEAD:master
+      issues: write
+    uses: 0cool-f/aur-ci/.github/workflows/update.yml@v1
+    with:
+      pkgbase: fake-systemd-bin
+      strict: true
+    secrets: inherit

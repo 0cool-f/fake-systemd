@@ -29,7 +29,6 @@ updates:
       - /tests/e2e/finit
       - /tests/e2e/shepherd
       - /tests/e2e/nosh
-      - /packaging/aur
     schedule:
       interval: weekly
     cooldown:
