@@ -122,6 +122,22 @@ Install into `/usr/bin`, not `/usr/local/bin`, for two reasons:
   `PATH`, so those scripts get the one of the process that runs the package manager, which may leave
   out `/usr/local/bin`. Init scripts may run with a reduced `PATH` as well; that was not checked.
 
+### Debian, Devuan and derivatives
+
+Each release also ships `fake-systemd_<version>-1_<arch>.deb` for `amd64`, `arm64`, `armhf`, `riscv64`
+and `i386`; they are listed in the signed `SHA256SUMS` and are not part of the Debian or Devuan
+archives. Download the one for your architecture, verify it as described under
+[Manual installation](#manual-installation) (`sha256sum --check --ignore-missing SHA256SUMS`), and install it:
+
+```sh
+doas apt install ./fake-systemd_0.1.0-1_amd64.deb    # or sudo
+```
+
+The package installs `fake-systemd` and the `systemctl` and `journalctl` links into `/usr/bin`. It
+conflicts with `systemd`, `systemd-sysv` and `systemctl`, so it is meant for systems without systemd: Devuan, or
+Debian with `sysvinit-core`. On a system that still runs systemd, `apt` resolves the conflict by
+removing systemd, so check its plan before confirming; `dpkg -i` refuses instead.
+
 ## Usage
 
 ```sh
