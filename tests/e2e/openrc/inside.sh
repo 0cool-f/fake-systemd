@@ -92,6 +92,8 @@ unit() {
 }
 unit e2e-sleeper 'ExecStart=/bin/sleep 1000'
 unit e2e-failer 'ExecStart=/bin/sh -c "exit 3"'
+expect "--verify reports the OpenRC translation" 0 "translated to the openrc service e2e-sleeper" fake-systemd --verify e2e-sleeper
+check "--verify wrote nothing" test ! -e /etc/init.d/e2e-sleeper
 
 # --- Lifecycle ----------------------------------------------------------------------------
 expect "enable --now succeeds" 0 "" systemctl enable --now e2e-sleeper

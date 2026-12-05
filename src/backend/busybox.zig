@@ -176,7 +176,7 @@ fn adaptFiles(self: *Busybox, gpa: Allocator, generated: interface.Generated) !i
         out.* = f;
         if (try self.adaptScript(gpa, f.path, f.content)) |content| out.content = content;
     }
-    return .{ .service_name = generated.service_name, .files = files };
+    return .{ .service_name = generated.service_name, .files = files, .notes = generated.notes };
 }
 
 fn generate(ptr: *anyopaque, gpa: Allocator, input: interface.GenerateInput) anyerror!interface.Generated {

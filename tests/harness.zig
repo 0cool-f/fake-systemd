@@ -10,6 +10,7 @@ pub const backend = fs_sys.backend;
 pub const index = fs_sys.index;
 pub const detect = fs_sys.detect;
 pub const unit = fs_sys.unit;
+pub const cli = fs_sys.cli;
 
 const testing = std.testing;
 

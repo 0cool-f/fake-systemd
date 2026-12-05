@@ -99,6 +99,8 @@ pub const Generated = struct {
     /// Name of the service in the init.
     service_name: []const u8,
     files: []const apply.GeneratedFile,
+    /// Approximations the generated files state in comments, one line each.
+    notes: []const []const u8 = &.{},
 };
 
 /// What runtime operations need. `online` is false when the init is not running.

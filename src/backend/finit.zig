@@ -308,7 +308,7 @@ fn generate(ptr: *anyopaque, gpa: Allocator, input: interface.GenerateInput) any
             .mode = 0o755,
         });
     }
-    return .{ .service_name = svc, .files = files.items };
+    return .{ .service_name = svc, .files = files.items, .notes = in.notes };
 }
 
 // ---- enablement -------------------------------------------------------------------------

@@ -12,6 +12,7 @@ const timers = @import("timers/runtime.zig");
 
 const usage =
     \\usage: invoke as 'systemctl' or 'journalctl' (symlinks to fake-systemd)
+    \\       fake-systemd --verify [--user] [--root DIR] [UNIT...]   (see --verify --help)
     \\
 ;
 
@@ -128,6 +129,32 @@ fn runJournalctl(init: std.process.Init, args: []const [:0]const u8, stdout: *Io
     return ops.journalctl(&rt.ctx, deps(&rt, stdout, stderr), req);
 }
 
+/// `--verify`: what the backend makes of units, without writing anything.
+fn runVerify(init: std.process.Init, args: []const [:0]const u8, stdout: *Io.Writer, stderr: *Io.Writer) u8 {
+    const arena = init.arena.allocator();
+    const parsed = cli.verify.parse(arena, args) catch |e| return fail(stderr, "cannot parse arguments: {t}", .{e});
+    const req = switch (parsed) {
+        .ok => |r| r,
+        .help => {
+            stdout.writeAll(cli.verify.usage) catch return 1;
+            stdout.flush() catch return 1;
+            return 0;
+        },
+        .err => |message| {
+            stderr.print(core.Diag.prefix ++ "{s}\n{s}", .{ message, cli.verify.usage }) catch return 1;
+            stderr.flush() catch return 1;
+            return 1;
+        },
+    };
+    if (rootRejected(stderr, req.options.root)) return 1;
+    var rt: Runtime = undefined;
+    build(&rt, init, req.options.root, req.options.scope, stdout, stderr) catch |e| {
+        return fail(stderr, "cannot initialise: {t}", .{e});
+    };
+    defer rt.fs.deinit();
+    return ops.verifyUnits(&rt.ctx, deps(&rt, stdout, stderr), req);
+}
+
 /// `--exec` and `--log`: the executor and the logger of generated services.
 fn runService(init: std.process.Init, args: []const [:0]const u8, stderr: *Io.Writer) u8 {
     const arena = init.arena.allocator();
@@ -222,6 +249,7 @@ pub fn main(init: std.process.Init) !u8 {
     const tool = std.meta.stringToEnum(Tool, std.fs.path.basename(args[0])) orelse {
         if (exec.args.isServiceCommand(args[1..])) return runService(init, args[1..], &stderr.interface);
         if (timers.args.isTimerCommand(args[1..])) return runTimerCommand(init, args[1..], &stdout.interface, &stderr.interface);
+        if (cli.verify.isVerifyCommand(args[1..])) return runVerify(init, args[1..], &stdout.interface, &stderr.interface);
         try stderr.interface.writeAll(usage);
         try stderr.interface.flush();
         return 0;

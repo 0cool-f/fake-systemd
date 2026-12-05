@@ -281,7 +281,7 @@ fn generate(ptr: *anyopaque, gpa: Allocator, input: interface.GenerateInput) any
     const files = try gpa.alloc(apply.GeneratedFile, 1);
     // A new script is disabled; an enabled one stays so when it is generated again.
     files[0] = .{ .path = path, .content = content, .mode = if (self.isExecutablePath(path)) 0o755 else 0o644 };
-    return .{ .service_name = svc, .files = files };
+    return .{ .service_name = svc, .files = files, .notes = in.notes };
 }
 
 // ---- enablement -------------------------------------------------------------------------

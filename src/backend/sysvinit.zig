@@ -323,7 +323,7 @@ fn generate(ptr: *anyopaque, gpa: Allocator, input: interface.GenerateInput) any
     try guard.requireNotOther(self.ctx, guard.claimFile(self.ctx, path, u.name.full), u.name.full, path);
     const files = try gpa.alloc(apply.GeneratedFile, 1);
     files[0] = .{ .path = path, .content = content, .mode = 0o755 };
-    return .{ .service_name = svc, .files = files };
+    return .{ .service_name = svc, .files = files, .notes = in.notes };
 }
 
 // ---- enablement -------------------------------------------------------------------------

@@ -193,6 +193,25 @@ and the new version is saved as `.fsnew` under `/var/lib/fake-systemd/backup/<ba
 source unit is removed but the file was modified, it is moved there as `.fssave`. Removing the header
 block makes the file yours: fake-systemd no longer touches it.
 
+### Checking units
+
+`fake-systemd --verify [--user] [--root DIR] [UNIT...]` shows, for each unit (every service unit when
+none is named), what the backend makes of it: the service and files it would generate, or the native
+service it would use, whether the commands run through the executor, the approximations noted in the
+generated files, and every directive that is left out, with file, line and reason. It writes nothing
+and exits 1 when a unit is missing, conflicts with a native service, or has a directive that is
+invalid or unsupported in a way that changes what the service does:
+
+```text
+$ fake-systemd --verify example
+example.service (/usr/lib/systemd/system/example.service)
+  translated to the openrc service example
+  file /etc/init.d/example
+  note: Restart=on-failure is approximated by respawning on every exit
+  /usr/lib/systemd/system/example.service:7: ProtectSystem= sandboxing, ignored
+  /usr/lib/systemd/system/example.service:8: MemoryMax= resource control, ignored
+```
+
 ### Dry run
 
 `--dry-run` (or `FAKE_SYSTEMD_DRY_RUN=1`, for scripts you cannot edit) runs the whole pipeline without

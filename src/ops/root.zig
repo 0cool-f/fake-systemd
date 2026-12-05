@@ -21,6 +21,7 @@ pub const pending = @import("pending.zig");
 pub const journal = @import("journal.zig");
 pub const journal_time = @import("journal_time.zig");
 pub const timers = @import("timers.zig");
+pub const verify = @import("verify.zig");
 
 const Verb = cli.systemctl.Verb;
 const Exit = cli.output.Exit;
@@ -148,6 +149,25 @@ fn systemctlInner(ctx: *core.Context, deps: Deps, req: cli.systemctl.Request) u8
         },
     }
     if (!s.finish() and code == Exit.success) code = Exit.failure;
+    return code;
+}
+
+/// `fake-systemd --verify`: the options and units of `req` are those of systemctl; nothing is written.
+pub fn verifyUnits(ctx: *core.Context, deps: Deps, req: cli.systemctl.Request) u8 {
+    applyOptions(ctx, req.options);
+    ctx.dry_run = true;
+    ctx.offline = true;
+    var code: u8 = Exit.failure;
+    if (Session.init(ctx, deps, req)) |session| {
+        var s = session;
+        code = verify.run(&s) catch |e| blk: {
+            if (e == error.UnitFileTooLarge and units.reportOversized(&s)) break :blk Exit.failure;
+            ctx.diag.err("verify: {t}", .{e});
+            break :blk Exit.failure;
+        };
+    } else |e| ctx.diag.err("cannot start: {t}", .{e});
+    deps.out.flush() catch |e| ctx.diag.err("cannot write standard output: {t}", .{e});
+    deps.err.flush() catch |e| ctx.diag.err("cannot write standard error: {t}", .{e});
     return code;
 }
 
