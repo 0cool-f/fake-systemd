@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! nosh backend (§11.3), experimental: fake-systemd translates nothing itself. A unit becomes a
+//! nosh backend (§11.3): fake-systemd translates nothing itself. A unit becomes a
 //! small record of where it comes from, and `system-control convert-systemd-units` of nosh makes the
 //! service bundle from the unit file when the service is enabled or started. `system-control` then
 //! enables, starts, stops and reads the service as it does any bundle.

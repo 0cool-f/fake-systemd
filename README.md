@@ -36,7 +36,7 @@ It does not implement D-Bus, socket activation, cgroups, sandboxing, or the othe
 | [BusyBox init](#busybox-init) (with `runsvdir` in the inittab, or with init scripts) | supported | no |
 | [finit](#finit) (4.x) | supported | no |
 | [GNU Shepherd](#gnu-shepherd) (outside Guix System; on Guix System `enable` and `disable` only warn) | supported | yes |
-| [nosh](#nosh-experimental) (delegates to its unit converter) | experimental | no |
+| [nosh](#nosh) (delegates to its unit converter) | supported | no |
 
 ## Installation
 
@@ -82,7 +82,8 @@ sha256sum --check --ignore-missing SHA256SUMS
 
 Options: `--version X.Y.Z`, `--target TARGET`, `--root DIR` (chroots and image builds),
 `--from DIR` (offline install from downloaded files), `--require-signature` (fail without `cosign`),
-`--force` (replace an existing `systemctl` that is not fake-systemd), `--uninstall` (leaves the
+`--force` (replace an existing `systemctl` that is not fake-systemd, or install despite one in
+`/usr/local/bin` or `/usr/local/sbin` that comes first in `PATH`), `--uninstall` (leaves the
 generated service files and `/var/lib/fake-systemd`), `--dry-run`.
 
 #### Manual installation
@@ -134,7 +135,8 @@ doas apt install ./fake-systemd_0.1.0-1_amd64.deb    # or sudo
 ```
 
 The package installs `fake-systemd` and the `systemctl` and `journalctl` links into `/usr/bin`. It
-conflicts with `systemd`, `systemd-sysv` and `systemctl`, so it is meant for systems without systemd: Devuan, or
+conflicts with `systemd`, `systemd-sysv`, `systemctl` and `nosh-systemd-shims` (whose `systemctl` in
+`/usr/local/bin` would come first in `PATH`), so it is meant for systems without systemd: Devuan, or
 Debian with `sysvinit-core`. On a system that still runs systemd, `apt` resolves the conflict by
 removing systemd, so check its plan before confirming; `dpkg -i` refuses instead.
 
@@ -711,7 +713,7 @@ the stop hooks run.
   `/etc/passwd` reaches the executor as numeric ids (`--uid`, `--gid`, `--groups`) that a shell looks
   up when the service starts; the executor stays root and switches itself.
 
-### nosh (experimental)
+### nosh
 
 Project: [jdebp/nosh](https://github.com/jdebp/nosh).
 
@@ -721,10 +723,15 @@ the service bundle in `/etc/service-bundles/services` when the service is enable
 `daemon-reload` finds the unit changed. `enable`, `disable`, `start`, `stop` and `status` are those of
 `system-control`; `enable` reads the links back, because `system-control enable` exits 0 when it could not
 make one. The marker is a comment in the `run` script of the bundle, and a bundle whose record is gone is
-removed at the next `daemon-reload` of a running service manager. Verified with nosh 1.41 (the binary
-packages of its author, checked by sha256) in a rootless container, with the service manager started
+removed at the next `daemon-reload` of a running service manager. nosh has its own `systemctl` in the
+`nosh-systemd-shims` package, which converts units in the same way: use one or the other, not both. The
+Debian package conflicts with it and `install.sh` refuses to install next to it. Verified with nosh 1.42
+(the binary packages of its author, checked by sha256) in a rootless container, with the service manager started
 by `local-datagram-socket-listen` and not under `system-manager`; the control groups that the converted
 `run` scripts move into do not exist for a rootless container, so the test mounts a tmpfs there.
+
+The translation is the one of nosh, so services behave as nosh runs them, with these differences from
+the other backends:
 
 - The converter reads the unit file and the drop-ins beside it, not the merge of every search
   directory, and refuses what nosh cannot run: `Type=notify`, `Type=idle`, and a stop mechanism it has no
