@@ -51,11 +51,43 @@ The package provides `systemctl` and conflicts with `systemd`.
 
 ### Release tarball
 
-The AUR package above is the recommended path; it installs into `/usr/bin`.
+The AUR package above is the recommended path on Arch; it installs into `/usr/bin`.
 Each release at `https://github.com/0cool-f/fake-systemd/releases` ships static tarballs
 `fake-systemd-<version>-<target>.tar.gz` for `x86_64-linux-musl`, `aarch64-linux-musl`,
-`arm-linux-musleabihf`, `riscv64-linux-musl` and `x86-linux-musl`, plus `SHA256SUMS` signed with
-[cosign](https://github.com/sigstore/cosign) (keyless, Sigstore). Verify, then install:
+`arm-linux-musleabihf`, `riscv64-linux-musl` and `x86-linux-musl`, an `install.sh`, and `SHA256SUMS`
+(covering the tarballs and `install.sh`) signed with [cosign](https://github.com/sigstore/cosign)
+(keyless, Sigstore).
+
+#### Install script
+
+`install.sh` runs on any POSIX shell with BusyBox tools, picks the tarball for the machine, checks its
+checksum (and the signature of `SHA256SUMS` when `cosign` is installed), and installs `fake-systemd`,
+`systemctl` and `journalctl` into `/usr/bin`:
+
+```sh
+curl -fsSLO https://github.com/0cool-f/fake-systemd/releases/latest/download/install.sh
+doas sh install.sh    # or sudo
+```
+
+To verify the script itself first, check it against the signed `SHA256SUMS` of the same release:
+
+```sh
+base=https://github.com/0cool-f/fake-systemd/releases/latest/download
+curl -fsSLO "$base/SHA256SUMS" && curl -fsSLO "$base/SHA256SUMS.sigstore.json"
+cosign verify-blob --bundle SHA256SUMS.sigstore.json \
+    --certificate-identity-regexp '^https://github.com/0cool-f/fake-systemd/\.github/workflows/release\.yml@refs/tags/v' \
+    --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS
+sha256sum --check --ignore-missing SHA256SUMS
+```
+
+Options: `--version X.Y.Z`, `--target TARGET`, `--root DIR` (chroots and image builds),
+`--from DIR` (offline install from downloaded files), `--require-signature` (fail without `cosign`),
+`--force` (replace an existing `systemctl` that is not fake-systemd), `--uninstall` (leaves the
+generated service files and `/var/lib/fake-systemd`), `--dry-run`.
+
+#### Manual installation
+
+Verify, then install by hand:
 
 ```sh
 version=0.1.0
@@ -89,6 +121,22 @@ Install into `/usr/bin`, not `/usr/local/bin`, for two reasons:
   scriptlets, 7.1.0), dpkg (maintainer scripts) and xbps (INSTALL and REMOVE scripts) do not set
   `PATH`, so those scripts get the one of the process that runs the package manager, which may leave
   out `/usr/local/bin`. Init scripts may run with a reduced `PATH` as well; that was not checked.
+
+### Debian, Devuan and derivatives
+
+Each release also ships `fake-systemd_<version>-1_<arch>.deb` for `amd64`, `arm64`, `armhf`, `riscv64`
+and `i386`; they are listed in the signed `SHA256SUMS` and are not part of the Debian or Devuan
+archives. Download the one for your architecture, verify it as described under
+[Manual installation](#manual-installation) (`sha256sum --check --ignore-missing SHA256SUMS`), and install it:
+
+```sh
+doas apt install ./fake-systemd_0.1.0-1_amd64.deb    # or sudo
+```
+
+The package installs `fake-systemd` and the `systemctl` and `journalctl` links into `/usr/bin`. It
+conflicts with `systemd`, `systemd-sysv` and `systemctl`, so it is meant for systems without systemd: Devuan, or
+Debian with `sysvinit-core`. On a system that still runs systemd, `apt` resolves the conflict by
+removing systemd, so check its plan before confirming; `dpkg -i` refuses instead.
 
 ## Usage
 
@@ -303,8 +351,8 @@ layout is covered by the profile tests only, and the version of runit is that of
   others, a oneshot, `ExecStopPost=` and a `RestartSec=` of 2 s or more (up to 24 h) get a `finish` that
   records how the process ended in `supervise/exit-status` (`status` reads `failed` from it), runs
   `ExecStopPost=` through the executor, sleeps for `RestartSec=`, and keeps the service down
-  (`sv once .`) after the exits that `Restart=` does not restart on. It sends `sv once .` only while the service is wanted up, since a
-  control byte still queued after a stop would start it again. `restart` is a stop and a start, because
+  (`sv down .`) after the exits that `Restart=` does not restart on; `runsv` may read that byte after it
+  has reaped `finish`, so it only sets what is wanted and never starts the service. `restart` is a stop and a start, because
   `sv restart` would ignore what `finish` decided.
 - `ExecStop=` is `control/t`: it runs the executor with `--phase stop-main` and the pid of the main process
   as `MAINPID`. Without `ExecStop=`, a `KillSignal=` other than `SIGTERM` is a `control/t` that sends it
@@ -567,9 +615,7 @@ the system runs next to init:
   the directory that `runsvdir` scans taken from the inittab (`/var/service` by default) and the `sv`
   applet of BusyBox behind an adapter: its messages differ, and it looks in `/var/service` unless
   `SVDIR` says otherwise, which a generated `run` that starts a requirement is told when the directory
-  is another. `finish` brings a service down with `sv down .` where runit's would use `sv once .`: the
-  `runsv` of BusyBox, when it sees `finish` exit before it reads that byte, starts the service that
-  just ended. Supervision, logger per service and restart policy are those of runit.
+  is another. `finish` there brings a service down with the plain `sv down .`, without the guard of runit's `finish`. Supervision, logger per service and restart policy are those of runit.
 - Without it the services are the init scripts of the sysvinit backend (Red Hat flavour, whose scripts run
   the executor in the background with `--daemon`), and `enable` lists the script in a block of the inittab:
   `::wait:` entries at boot, in dependency order, and `::shutdown:` entries in the reverse order. BusyBox
@@ -757,7 +803,6 @@ tests/e2e/procd/run.sh                                                       # r
 tests/e2e/finit/run.sh                                                       # real finit as PID 1 in a Debian container
 tests/e2e/shepherd/run.sh                                                    # real shepherd daemon in a Debian container
 tests/e2e/nosh/run.sh                                                        # real nosh converter and service manager in a Debian container
-packaging/aur/test.sh                                                        # AUR package: makepkg and namcap
 ```
 
 ## License

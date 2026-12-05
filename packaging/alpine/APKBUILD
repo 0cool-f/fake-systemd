@@ -1,0 +1,42 @@
+# Contributor: 0cool-f <0cool-f@users.noreply.github.com>
+# Maintainer: 0cool-f <0cool-f@users.noreply.github.com>
+pkgname=fake-systemd
+pkgver=0.1.0
+pkgrel=0
+pkgdesc="systemctl and journalctl compatibility layer for systems without systemd"
+url="https://github.com/0cool-f/fake-systemd"
+# limited by the zig aport
+arch="all !armhf !armv7 !x86"
+license="GPL-3.0-or-later AND LGPL-2.1-or-later"
+makedepends="zig"
+source="$pkgname-$pkgver.tar.gz::https://github.com/0cool-f/fake-systemd/archive/refs/tags/v$pkgver.tar.gz"
+
+export ZIG_GLOBAL_CACHE_DIR="$srcdir/zig-cache"
+
+prepare() {
+	default_prepare
+	# Alpine has no /usr/bin/nice; the shell finds the busybox applet through PATH.
+	sed -i 's|ExecStart=/usr/bin/nice$|ExecStart=nice|' tests/exec_tests.zig
+}
+
+build() {
+	zig build \
+		-Doptimize=ReleaseSafe \
+		-Dcpu=baseline
+}
+
+check() {
+	zig build test \
+		-Dcpu=baseline
+}
+
+package() {
+	zig build install \
+		-Doptimize=ReleaseSafe \
+		-Dcpu=baseline \
+		--prefix "$pkgdir"/usr
+}
+
+sha512sums="
+f5ababbcf4a4bd4f0784934317c30b0411f957bed3bdbec5a47fa9653bc493abd3ca44d22f146ca4df222afa4bb9277276350b6ac297b06ec0f92a6297ee5629  fake-systemd-0.1.0.tar.gz
+"

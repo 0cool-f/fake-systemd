@@ -1,0 +1,34 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: fake-systemd
+Source: https://github.com/0cool-f/fake-systemd
+
+Files: *
+Copyright: The fake-systemd authors
+License: GPL-3.0-or-later
+
+Files: src/timers/calendar.zig
+ src/timers/schedule.zig
+Copyright: The fake-systemd authors
+ The systemd authors
+License: LGPL-2.1-or-later
+Comment: These files are derived from systemd (src/shared/calendarspec.c and
+ src/core/timer.c). They are linked into the single binary, which is
+ distributed under the GPL-3.0-or-later.
+
+License: GPL-3.0-or-later
+ This program is free software: you can redistribute it and/or modify it
+ under the terms of the GNU General Public License as published by the Free
+ Software Foundation, either version 3 of the License, or (at your option)
+ any later version.
+ .
+ On Debian systems, the full text of the GNU General Public License version 3
+ can be found in /usr/share/common-licenses/GPL-3.
+
+License: LGPL-2.1-or-later
+ This library is free software; you can redistribute it and/or modify it
+ under the terms of the GNU Lesser General Public License as published by
+ the Free Software Foundation; either version 2.1 of the License, or (at
+ your option) any later version.
+ .
+ On Debian systems, the full text of the GNU Lesser General Public License
+ version 2.1 can be found in /usr/share/common-licenses/LGPL-2.1.

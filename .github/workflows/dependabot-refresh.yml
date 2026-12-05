@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Brings Dependabot pull requests whose checks failed up to date with main and runs ci on them again.
+# Pushes made with the workflow token start no workflow, so ci is dispatched on the branch explicitly.
+name: dependabot-refresh
+
+on:
+  schedule:
+    - cron: "41 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: write
+  pull-requests: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Update stale pull requests and dispatch ci
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh pr list --author app/dependabot --state open --json number,headRefName \
+              --jq '.[] | "\(.number) \(.headRefName)"' |
+          while read -r number branch; do
+            failed=$(gh pr checks "$number" --json bucket --jq '[.[] | select(.bucket == "fail")] | length' || true)
+            [ "${failed:-0}" -gt 0 ] || continue
+            behind=$(gh api "repos/$GH_REPO/compare/main...$branch" --jq .behind_by)
+            [ "$behind" -gt 0 ] || continue
+            echo "#$number: $failed failed checks, $behind commits behind main"
+            old=$(gh pr view "$number" --json headRefOid --jq .headRefOid)
+            gh api -X PUT "repos/$GH_REPO/pulls/$number/update-branch" >/dev/null
+            for _ in $(seq 1 30); do
+              [ "$(gh pr view "$number" --json headRefOid --jq .headRefOid)" != "$old" ] && break
+              sleep 2
+            done
+            gh workflow run ci.yml --ref "$branch"
+          done

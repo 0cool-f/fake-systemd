@@ -241,7 +241,7 @@ test "umask, nice, limits and working directory are applied" {
         \\LimitNOFILE=512
         \\WorkingDirectory=/usr
         \\ExecStart=/bin/sh -c 'umask; ulimit -n; pwd'
-        \\ExecStart=/usr/bin/nice
+        \\ExecStart=nice
     );
     const r = try f.exec("props.service", &.{});
     try testing.expectEqual(@as(u8, 0), r.code);
