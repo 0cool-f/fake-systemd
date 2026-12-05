@@ -42,6 +42,9 @@ pub const running_text =
 /// What `id -g` prints for any account.
 pub const group_id = "4242";
 
+/// `running_text` after a restart: another process.
+pub const restarted_text = running_text[0 .. std.mem.indexOf(u8, running_text, "PID : 4242").? + 6] ++ "4243\n       User : root\n";
+
 pub const stopped_text = "     Status : stopped (code=signal, status=15/TERM)\n   Identity : foo\n        PID : 0\n";
 
 /// An identity finit knows, with what `initctl -p status` prints for it.
@@ -110,7 +113,8 @@ pub const Initctl = struct {
         }
         const entry = s.find(words.items[1]) orelse return .{ .code = 69 };
         if (std.mem.eql(u8, cmd, "status")) return .{ .code = 0, .stdout = if (quiet) "" else entry.text };
-        if (std.mem.eql(u8, cmd, "start") or std.mem.eql(u8, cmd, "restart")) entry.text = s.after_start orelse running_text;
+        if (std.mem.eql(u8, cmd, "start")) entry.text = s.after_start orelse running_text;
+        if (std.mem.eql(u8, cmd, "restart")) entry.text = s.after_start orelse restarted_text;
         if (std.mem.eql(u8, cmd, "stop")) entry.text = stopped_text;
         if (std.mem.eql(u8, cmd, "reload")) try s.writeExit();
         return .{ .code = 0 };

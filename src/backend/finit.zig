@@ -625,12 +625,32 @@ fn stop(ptr: *anyopaque, env: Env, service: []const u8) anyerror!void {
     }
 }
 
+/// Waits until the process `old` that ran before a restart is no longer the one finit reports:
+/// `initctl restart` returns before the process has stopped.
+fn waitReplaced(self: *Finit, env: Env, service: []const u8, old: ?u32) !void {
+    var waited: u64 = 0;
+    while (true) {
+        const s = try self.probe(env, service);
+        const same = old != null and s.pid != null and s.pid.? == old.?;
+        if (s.state != .deactivating and !(s.state == .active and same)) return;
+        if (waited >= self.stop_wait_ms) {
+            env.ctx.diag.err("{s}: the process before the restart did not stop in {d} s", .{ service, self.stop_wait_ms / 1000 });
+            return error.CommandFailed;
+        }
+        sleepMs(env, poll_ms);
+        waited += poll_ms;
+    }
+}
+
 fn restart(ptr: *anyopaque, env: Env, service: []const u8) anyerror!void {
     const self = me(ptr);
     if (try self.isTask(service)) return self.runTask(env, service);
     if (!try self.ensureLoaded(env, service)) {
+        const old = if (env.ctx.dry_run) null else (try self.probe(env, service)).pid;
         try mustRun(env, &.{ "restart", try self.identityOf(service) });
-        if (!env.ctx.dry_run) try self.waitStarted(env, service);
+        if (env.ctx.dry_run) return;
+        try self.waitReplaced(env, service, old);
+        try self.waitStarted(env, service);
     }
 }
 

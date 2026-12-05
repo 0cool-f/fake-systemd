@@ -464,7 +464,8 @@ test "restart restarts a loaded service and starts one that is not" {
     f.ic.calls.clearRetainingCapacity();
     try testing.expectEqual(@as(u8, 0), t.run(&.{ "restart", "foo" }));
     try f.expectCall(0, &.{ "sh", "-c", world.finit.status_script, "initctl-status", "foo" });
-    try f.expectCall(1, &.{ "initctl", "restart", "foo" });
+    try f.expectCall(1, &.{ "sh", "-c", world.finit.status_script, "initctl-status", "foo" });
+    try f.expectCall(2, &.{ "initctl", "restart", "foo" });
     f.ic.known.clearRetainingCapacity();
     f.ic.on_reload = &.{.{ .ident = "foo" }};
     f.ic.calls.clearRetainingCapacity();
@@ -539,7 +540,7 @@ test "a native service is controlled by the identity its file declares" {
     try t.write("/usr/lib/systemd/system/sshd.service", "[Service]\nExecStart=/usr/sbin/sshd -D\n[Install]\nWantedBy=multi-user.target\n", 0o644);
     try f.known("sshd", world.running_text);
     try testing.expectEqual(@as(u8, 0), t.run(&.{ "restart", "sshd" }));
-    try f.expectCall(1, &.{ "initctl", "restart", "sshd" });
+    try f.expectCall(2, &.{ "initctl", "restart", "sshd" });
     try testing.expect(!t.exists(available ++ "/sshd.conf"));
 }
 
