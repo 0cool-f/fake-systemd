@@ -42,6 +42,7 @@ pub const Reason = enum {
     unrepresentable_word,
     runtime_directories,
     forking,
+    notify,
     oneshot,
     privileged_prefix,
     argv0_prefix,
@@ -65,6 +66,7 @@ pub const Reason = enum {
             .unrepresentable_word => "a command word the native format cannot hold",
             .runtime_directories => "RuntimeDirectory= and related directories",
             .forking => "Type=forking",
+            .notify => "Type=notify",
             .oneshot => "Type=oneshot",
             .privileged_prefix => "command prefix +, ! or !!",
             .argv0_prefix => "command prefix @",
@@ -175,6 +177,7 @@ pub fn executorReason(unit: model.Unit, caps: interface.Capabilities, native: Na
         const supervised = if (unit.pid_file != null) native.forking_pidfile else native.forking_plain;
         if (!supervised and caps.supervision) return .forking;
     }
+    if (unit.service_type == .notify or unit.service_type == .@"notify-reload") return .notify;
     if (oneshot and !caps.oneshot) return .oneshot;
     if (unit.umask != null and !native.umask) return .umask;
     if ((unit.group != null or unit.supplementary_groups.len > 0) and !native.group) return .group;
@@ -295,6 +298,16 @@ test "each trigger of the spec list forces the executor" {
         .{ .reason = .forking, .edit = struct {
             fn f(_: std.mem.Allocator, u: *model.Unit) !void {
                 u.service_type = .forking;
+            }
+        }.f },
+        .{ .reason = .notify, .edit = struct {
+            fn f(_: std.mem.Allocator, u: *model.Unit) !void {
+                u.service_type = .notify;
+            }
+        }.f },
+        .{ .reason = .notify, .edit = struct {
+            fn f(_: std.mem.Allocator, u: *model.Unit) !void {
+                u.service_type = .@"notify-reload";
             }
         }.f },
         .{ .reason = .privileged_prefix, .edit = struct {

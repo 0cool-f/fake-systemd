@@ -166,6 +166,12 @@ file is recorded as the main process, as they do in systemd, and fail when `Time
 first. The init scripts and procd wait in their own scripts; for the supervisors that run the
 executor (runit, s6, shepherd, ...) fake-systemd waits itself.
 
+A `Type=notify` or `Type=notify-reload` unit always runs through the executor, which passes
+`NOTIFY_SOCKET` to the service. `start` and `restart` return once the service has sent `READY=1`, and
+fail when it exits first or `TimeoutStartSec=` runs out. Other notification messages and
+`NotifyAccess=` are ignored, and the init orders dependent services on the start of the process, not
+on its readiness.
+
 ### Translation
 
 A unit is translated to the init's native format only when a verb needs it (`Translate=lazy`);
@@ -272,8 +278,7 @@ observed with dinit 0.22. The image installs the package of Chimera without a pi
 
 - `Type=simple` is `type = process`, `Type=oneshot` is `scripted`, and `Type=forking` is `bgprocess` with
   `pid-file` when it has `PIDFile=`, `scripted` when it does not (the daemon is started and not
-  supervised, which the file says in a comment), and `process` under the executor. `Type=notify`
-  readiness is not emitted. `Requires=` and `BindsTo=` become `depends-on`, `Wants=` `waits-for`, and
+  supervised, which the file says in a comment), and `process` under the executor, as is `Type=notify`. `Requires=` and `BindsTo=` become `depends-on`, `Wants=` `waits-for`, and
   `After=` and `Before=` `after` and `before`. Units that a unit requires or wants are translated with it.
   `network.target` becomes the first service that exists of `network.target` and `network`, and
   `network-online.target` the first of `network-online.target`, `network-online`, `network` and
@@ -600,7 +605,8 @@ as PID 1 (`66 boot -c`), after a restart of the container, at shutdown, and offl
   in a command or an instance (`foo@Home`) is kept out of the file, and in a description it reads `(at)U`.
 - Inside a `--root` tree 66 cannot run (its state is compiled under `/var/lib/66`), so `enable` and
   `disable` are refused there, and `is-enabled` answers from the resolve files.
-- `Type=notify` is ready when the process starts, and `66 start` waits for no more.
+- `Type=notify` runs through the executor; `66 start` returns when the process starts, and systemctl
+  then waits for `READY=1`.
 
 ### BusyBox init
 

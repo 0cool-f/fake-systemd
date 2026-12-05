@@ -291,6 +291,38 @@ daemon=$(cat /run/e2e-slowfork.pid 2>/dev/null)
 expect "stop of it succeeds" 0 "" systemctl stop e2e-slowfork
 wait_for "the slow daemon is gone" 5 gone "$daemon"
 
+# --- Type=notify: start returns once the service sent READY=1 -------------------------------------
+cat >/usr/local/bin/e2e-notifier <<'X'
+#!/bin/sh
+sleep 2
+touch /run/e2e-notify.ready
+printf 'STATUS=up\nREADY=1\n' | socat -u - "UNIX-SENDTO:$NOTIFY_SOCKET"
+exec sleep 1000
+X
+chmod 755 /usr/local/bin/e2e-notifier
+unit e2e-notify 'Type=notify
+ExecStart=/usr/local/bin/e2e-notifier'
+rm -f /run/e2e-notify.ready
+expect "a notify unit starts" 0 "" systemctl start e2e-notify
+check "it goes through the executor" grep -q -- "--exec e2e-notify.service" /etc/init.d/e2e-notify
+check "start returned after READY=1 was sent" test -e /run/e2e-notify.ready
+expect "it reads active" 0 "active" systemctl is-active e2e-notify
+rm -f /run/e2e-notify.ready
+expect "restart of it succeeds" 0 "" systemctl restart e2e-notify
+check "restart returned after READY=1 was sent again" test -e /run/e2e-notify.ready
+expect "stop of it succeeds" 0 "" systemctl stop e2e-notify
+check "the notification socket is gone" sh -c 'test -z "$(ls /run/fake-systemd/notify 2>/dev/null)"'
+unit e2e-notify-silent 'Type=notify
+TimeoutStartSec=2
+ExecStart=/bin/sleep 1003'
+expect "a notify unit that never sends READY=1 fails to start" 1 "" systemctl start e2e-notify-silent
+wait_for "it is not active" 10 sh -c '! systemctl is-active e2e-notify-silent'
+wait_for "its main process was stopped" 10 sh -c '! pgrep -f "sleep 100[3]"'
+unit e2e-notify-exit 'Type=notify
+ExecStart=/bin/sh -c "exit 0"'
+expect "a notify unit that exits before READY=1 fails to start" 1 "" systemctl start e2e-notify-exit
+wait_for "it is not active" 10 sh -c '! systemctl is-active e2e-notify-exit'
+
 # --- Dependency closure --------------------------------------------------------------------------
 unit e2e-b 'ExecStart=/bin/sleep 1000'
 printf '[Unit]\nDescription=Requires b\nRequires=e2e-b.service\nAfter=e2e-b.service\n\n[Service]\nExecStart=/bin/sleep 1000\n\n[Install]\nWantedBy=multi-user.target\n' >/usr/lib/systemd/system/e2e-a.service

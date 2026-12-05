@@ -18,6 +18,7 @@ pub const environment = @import("environment.zig");
 pub const executor = @import("executor.zig");
 pub const daemon = @import("daemon.zig");
 pub const args = @import("args.zig");
+pub const notify = @import("notify.zig");
 
 test {
     std.testing.refAllDecls(@This());

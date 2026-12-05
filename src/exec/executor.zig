@@ -2,8 +2,8 @@
 //! `fake-systemd --exec`: runs the commands of a service unit with systemd.exec(5) semantics.
 //!
 //! `start` runs `ExecStartPre=`, then replaces the process with `ExecStart=` (simple, exec,
-//! notify, dbus, idle; as a supervised child when `ExecStartPost=` is set), or follows the
-//! `PIDFile=` process (forking), or
+//! dbus, idle; as a supervised child when `ExecStartPost=` is set), supervises it until it sends
+//! `READY=1` and after (notify), or follows the `PIDFile=` process (forking), or
 //! runs every `ExecStart=` in sequence (oneshot). `stop`, `reload` and `stop-post` run
 //! `ExecStop=`, `ExecReload=` and `ExecStopPost=`; `stop-post` then removes the runtime
 //! directories, and `stop-main` is the part of `stop` before `ExecStopPost=`. Setup failures
@@ -35,6 +35,7 @@ const limits = @import("limits.zig");
 const procs = @import("procs.zig");
 const sys = @import("sys.zig");
 const logger = @import("logger.zig");
+const notify = @import("notify.zig");
 
 pub const Phase = enum { start, stop, reload, @"stop-post", @"stop-main" };
 
@@ -605,8 +606,13 @@ fn stopFollowed(prep: *Prepared, pid: i32) u8 {
 
 /// Control commands of a started unit see `$MAINPID` as in the stop phase.
 fn withMainPid(prep: *Prepared, pid: i32) !void {
+    return withEnv(prep, "MAINPID", try std.fmt.allocPrint(prep.ctx.gpa, "{d}", .{pid}));
+}
+
+/// Rebuilds the environment of the commands with `name` set to `value`.
+fn withEnv(prep: *Prepared, name: []const u8, value: []const u8) !void {
     const gpa = prep.ctx.gpa;
-    const extra = [_]model.EnvVar{.{ .name = "MAINPID", .value = try std.fmt.allocPrint(gpa, "{d}", .{pid}) }};
+    const extra = [_]model.EnvVar{.{ .name = name, .value = value }};
     prep.vars = environment.build(prep.ctx, prep.unit, prep.ident.account, &extra) catch |e| switch (e) {
         error.EnvironmentFile => return error.EnvironmentFile,
         error.OutOfMemory => return error.OutOfMemory,
@@ -711,6 +717,103 @@ fn supervise(prep: *Prepared, cmd: model.Command, wait_exec: bool) u8 {
     return if (cmd.flags.ignore_failure) 0 else code;
 }
 
+const Readiness = union(enum) { ready, exited: u8, timeout, stop };
+
+/// Waits for `READY=1` on `socket` while following the main process `pid`, for at most
+/// `TimeoutStartSec=`.
+fn awaitReady(prep: *Prepared, socket: notify.Socket, pid: i32) Readiness {
+    const ctx = prep.ctx;
+    const fd = switch (sys.pidfdOpen(pid)) {
+        .fd => |f| f,
+        .failed => return .{ .exited = fail(ctx, "{s}: cannot follow process {d}", .{ prep.unit.name.full, pid }) },
+    };
+    defer sys.closeFd(fd);
+    if (received_signal.load(.seq_cst) != 0) sys.kill(pid, signalFromNumber(received_signal.load(.seq_cst)));
+    const began = Io.Timestamp.now(ctx.io, .awake);
+    const limit_ms = startTimeoutMs(prep.unit);
+    var fds = [2]linux.pollfd{
+        .{ .fd = socket.fd, .events = linux.POLL.IN, .revents = 0 },
+        .{ .fd = fd, .events = linux.POLL.IN, .revents = 0 },
+    };
+    while (true) {
+        const rc = linux.poll(&fds, fds.len, reap_tick_ms);
+        if (linux.errno(rc) != .SUCCESS and linux.errno(rc) != .INTR) {
+            return .{ .exited = fail(ctx, "{s}: cannot wait for process {d}", .{ prep.unit.name.full, pid }) };
+        }
+        sys.reapOthers(pid);
+        if (fds[0].revents != 0 and socket.receivedReady()) return .ready;
+        if (stopsOnSignal(prep) and stop_requested.load(.seq_cst)) return .stop;
+        if (fds[1].revents != 0) {
+            const exit = sys.reapChild(pid) orelse return .{ .exited = 1 };
+            sys.reapOthers(0);
+            const code = if (prep.success.accepts(exit)) 1 else exit.code();
+            ctx.diag.err("{s}: the main process exited before it sent READY=1", .{prep.unit.name.full});
+            return .{ .exited = code };
+        }
+        if (limit_ms) |limit| {
+            const elapsed_ms: u64 = @intCast(@max(0, began.untilNow(ctx.io, .awake).toMilliseconds()));
+            if (elapsed_ms >= limit) return .timeout;
+        }
+    }
+}
+
+/// `Type=notify`: the main process runs as a child with `$NOTIFY_SOCKET`, and once it sends
+/// `READY=1` the readiness is recorded and `ExecStartPost=` runs, as in `supervise`.
+fn startNotify(prep: *Prepared, cmd: model.Command) u8 {
+    const ctx = prep.ctx;
+    const unit = prep.unit;
+    const reaper = sys.childSubreaper();
+    if (reaper != .SUCCESS) ctx.diag.warn("{s}: cannot become a subreaper: {t}", .{ unit.name.full, reaper });
+    const record = execPidPath(ctx, unit.name.full) catch return fail(ctx, "{s}: out of memory", .{unit.name.full});
+    var name_buf: [16]u8 = undefined;
+    const name = std.fmt.bufPrint(&name_buf, "{d}", .{linux.getpid()}) catch unreachable;
+    const socket = notify.open(ctx, std.fs.path.dirname(record).?, name, prep.service_uid) catch |e|
+        return fail(ctx, "{s}: cannot create the notification socket: {t}", .{ unit.name.full, e });
+    var open = true;
+    defer if (open) socket.close();
+
+    const vars = prep.vars;
+    const envp = prep.envp;
+    withEnv(prep, "NOTIFY_SOCKET", socket.path) catch |e| return fail(ctx, "{s}: cannot set NOTIFY_SOCKET: {t}", .{ unit.name.full, e });
+    const spawned = spawnMain(prep, cmd, false);
+    prep.vars = vars;
+    prep.envp = envp;
+    const pid = spawned orelse
+        return if (cmd.flags.ignore_failure) 0 else fail(ctx, "{s}: cannot start the main process", .{unit.name.full});
+    writeMainPid(ctx, unit, pid);
+
+    switch (awaitReady(prep, socket, pid)) {
+        .ready => {},
+        .exited => |code| return if (cmd.flags.ignore_failure) 0 else code,
+        .stop => return stopFollowed(prep, pid),
+        .timeout => {
+            ctx.diag.err("{s}: no READY=1 within TimeoutStartSec=, stopping the main process", .{unit.name.full});
+            terminateMain(prep, pid);
+            _ = sys.reapChild(pid);
+            sys.reapOthers(0);
+            return 1;
+        },
+    }
+    socket.close();
+    open = false;
+    writeReady(ctx, unit, pid);
+    if (runSequence(prep, unit.exec_start_post, .control)) |code| {
+        sys.kill(pid, .TERM);
+        forward_main.store(0, .seq_cst);
+        _ = sys.waitPid(pid);
+        return code;
+    }
+    const code = follow(prep, pid);
+    return if (cmd.flags.ignore_failure) 0 else code;
+}
+
+fn writeReady(ctx: *core.Context, unit: model.Unit, pid: i32) void {
+    const path = execReadyPath(ctx, unit.name.full) catch return;
+    const started = procs.startTime(pid) orelse return;
+    const text = std.fmt.allocPrint(ctx.gpa, "{d} {d}\n", .{ pid, started }) catch return;
+    writeStateFile(ctx, path, text) catch |e| ctx.diag.warn("{s}: cannot write {s}: {t}", .{ unit.name.full, path, e });
+}
+
 fn stopsOnSignal(prep: *const Prepared) bool {
     // A recording executor is the parent of the main process, so SIGTERM stops it as `ExecStop=` would.
     return (prep.stop_on_signal and prep.unit.exec_stop.len > 0) or prep.record_exit;
@@ -721,6 +824,7 @@ fn startSimple(prep: *Prepared) u8 {
     const unit = prep.unit;
     if (unit.exec_start.len == 0) return fail(ctx, "{s}: no ExecStart=", .{unit.name.full});
     if (unit.exec_start.len > 1) ctx.diag.warn("{s}: only the first ExecStart= is run for Type={t}", .{ unit.name.full, unit.service_type });
+    if (unit.service_type == .notify or unit.service_type == .@"notify-reload") return startNotify(prep, unit.exec_start[0]);
     if (unit.exec_start_post.len > 0 or stopsOnSignal(prep) or prep.record_exit) return supervise(prep, unit.exec_start[0], unit.service_type == .exec);
     execCommand(prep, unit.exec_start[0]);
 }
@@ -795,8 +899,10 @@ fn startLogger(prep: *Prepared) void {
 /// so the pid file that named it goes.
 fn start(prep: *Prepared) u8 {
     if (prep.record_exit) removeExit(prep.ctx, prep.unit);
+    removeReady(prep.ctx, prep.unit);
     const code = startPhase(prep);
     removeExecPidFile(prep.ctx, prep.unit);
+    removeReady(prep.ctx, prep.unit);
     if (prep.record_exit) writeExit(prep.ctx, prep.unit, code);
     return code;
 }
@@ -874,6 +980,21 @@ fn terminateMain(prep: *Prepared, pid: i32) void {
 
 fn removeExecPidFile(ctx: *core.Context, unit: model.Unit) void {
     const path = execPidPath(ctx, unit.name.full) catch return;
+    ctx.fs.deleteFile(path) catch |e| switch (e) {
+        error.FileNotFound => {},
+        else => ctx.diag.warn("{s}: cannot remove {s}: {t}", .{ unit.name.full, path, e }),
+    };
+}
+
+/// State file of a `Type=notify` unit, holding `<pid> <start time>` of the main process once it
+/// has sent `READY=1`; `start` of systemctl waits for it.
+pub fn execReadyPath(ctx: *const core.Context, unit_name: []const u8) Allocator.Error![]const u8 {
+    const file = try std.fmt.allocPrint(ctx.gpa, "fake-systemd/{s}.ready", .{unit_name});
+    return std.fs.path.join(ctx.gpa, &.{ if (ctx.scope == .user) ctx.xdg_runtime_dir else "/run", file });
+}
+
+fn removeReady(ctx: *core.Context, unit: model.Unit) void {
+    const path = execReadyPath(ctx, unit.name.full) catch return;
     ctx.fs.deleteFile(path) catch |e| switch (e) {
         error.FileNotFound => {},
         else => ctx.diag.warn("{s}: cannot remove {s}: {t}", .{ unit.name.full, path, e }),
