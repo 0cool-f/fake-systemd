@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Brings Dependabot pull requests whose checks failed up to date with main and runs ci on them again.
-# Pushes made with the workflow token start no workflow, so ci is dispatched on the branch explicitly.
+# Lists in one issue the Dependabot pull requests whose checks failed while main has moved on, and closes it when none is left.
+# Dependabot takes `@dependabot rebase` only from a person with write access, so the issue asks for that comment.
 name: dependabot-refresh
 
 on:
@@ -9,32 +9,40 @@ on:
   workflow_dispatch:
 
 permissions:
-  actions: write
-  contents: write
-  pull-requests: write
+  issues: write
+  pull-requests: read
 
 jobs:
-  refresh:
+  report:
     runs-on: ubuntu-latest
     steps:
-      - name: Update stale pull requests and dispatch ci
+      - name: Update the issue of stale pull requests
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          TITLE: Dependabot pull requests need a rebase
         run: |
-          gh pr list --author app/dependabot --state open --json number,headRefName \
-              --jq '.[] | "\(.number) \(.headRefName)"' |
-          while read -r number branch; do
-            failed=$(gh pr checks "$number" --json bucket --jq '[.[] | select(.bucket == "fail")] | length' || true)
-            [ "${failed:-0}" -gt 0 ] || continue
-            behind=$(gh api "repos/$GH_REPO/compare/main...$branch" --jq .behind_by)
-            [ "$behind" -gt 0 ] || continue
-            echo "#$number: $failed failed checks, $behind commits behind main"
-            old=$(gh pr view "$number" --json headRefOid --jq .headRefOid)
-            gh api -X PUT "repos/$GH_REPO/pulls/$number/update-branch" >/dev/null
-            for _ in $(seq 1 30); do
-              [ "$(gh pr view "$number" --json headRefOid --jq .headRefOid)" != "$old" ] && break
-              sleep 2
+          stale=$(
+            gh pr list --author app/dependabot --state open --json number,headRefName \
+                --jq '.[] | "\(.number) \(.headRefName)"' |
+            while read -r number branch; do
+              failed=$(gh pr checks "$number" --json bucket --jq '[.[] | select(.bucket == "fail")] | length' || true)
+              [ "${failed:-0}" -gt 0 ] || continue
+              behind=$(gh api "repos/$GH_REPO/compare/main...$branch" --jq .behind_by)
+              [ "$behind" -gt 0 ] || continue
+              echo "- [ ] #$number: $failed failed checks, $behind commits behind main"
             done
-            gh workflow run ci.yml --ref "$branch"
-          done
+          )
+          issue=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number,title \
+              --jq "[.[] | select(.title == \"$TITLE\")][0].number // empty")
+          if [ -z "$stale" ]; then
+            [ -z "$issue" ] || gh issue close "$issue" --comment "No stale Dependabot pull request is left."
+            exit 0
+          fi
+          body=$(printf 'These pull requests failed on an older main. Comment `@dependabot rebase` on each one.\n\n%s\n' "$stale")
+          echo "$body"
+          if [ -n "$issue" ]; then
+            gh issue edit "$issue" --body "$body"
+          else
+            gh issue create --title "$TITLE" --body "$body"
+          fi
