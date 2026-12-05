@@ -3,10 +3,11 @@
 # Builds packaging/alpine/APKBUILD with abuild in an alpine:edge container, then installs the resulting apk in a
 # fresh alpine:edge container and checks the commands. Prints TAP; exits nonzero when a check fails.
 # Usage: tests/alpine/build.sh [--local]   --local builds the current HEAD instead of the released tag.
-#        CONTAINER_ENGINE overrides podman; OUTDIR keeps the built apk (default: a temporary directory).
+#        CONTAINER_ENGINE overrides podman; OUTDIR keeps the built apk (default: a temporary directory);
+#        ALPINE_IMAGE overrides the pinned alpine:edge image.
 set -eu
 
-edge=docker.io/library/alpine@sha256:2dea97a48e36f00d50cb2bb9dda99384da355affd1e2041e85dcf20321d9cc83
+edge=${ALPINE_IMAGE:-docker.io/library/alpine@sha256:2dea97a48e36f00d50cb2bb9dda99384da355affd1e2041e85dcf20321d9cc83}
 engine=${CONTAINER_ENGINE:-podman}
 root=$(cd "$(dirname "$0")/../.." && pwd)
 local_src=0

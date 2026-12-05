@@ -3,7 +3,8 @@
 # Installs both ebuilds of the packaging/gentoo overlay in the official Gentoo stage3 container with the
 # gentoo/portage tree: sys-apps/fake-systemd-bin first, then sys-apps/fake-systemd (built with Zig 0.17),
 # which must replace it through the blocker. Needs network access for distfiles and the Zig toolchain.
-# Usage: tests/gentoo/run.sh   (CONTAINER_ENGINE overrides podman; the amd64 stage3 is used)
+# Usage: tests/gentoo/run.sh   (CONTAINER_ENGINE overrides podman; the amd64 stage3 is used;
+# GENTOO_STAGE3_IMAGE and GENTOO_PORTAGE_IMAGE override the pinned images)
 # The build directory is a tmpfs, because file name limits of some container storage break the test suite.
 # The inner script is an sh program for the container, so single quotes without expansion are intended.
 # shellcheck disable=SC2016
@@ -13,8 +14,8 @@ engine=${CONTAINER_ENGINE:-podman}
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 overlay=$root/packaging/gentoo
-stage3=docker.io/gentoo/stage3:20261012@sha256:51ce189617666fe6e92498ed910e764713fa439143ffddbcca798df764bb6fed
-portage=docker.io/gentoo/portage@sha256:ed1652a9f36ada8847e8d7e763c081753c52ea882894e0537df11342b58337c6
+stage3=${GENTOO_STAGE3_IMAGE:-docker.io/gentoo/stage3:20261012@sha256:51ce189617666fe6e92498ed910e764713fa439143ffddbcca798df764bb6fed}
+portage=${GENTOO_PORTAGE_IMAGE:-docker.io/gentoo/portage@sha256:ed1652a9f36ada8847e8d7e763c081753c52ea882894e0537df11342b58337c6}
 
 version=$(sed -n 's/^ *\.version = "\(.*\)",$/\1/p' "$root/build.zig.zon")
 [ -n "$version" ] || { echo "no version in build.zig.zon" >&2; exit 1; }
