@@ -175,6 +175,10 @@ for s in $(ls /svc); do
     check "golden $s passes dinit-check" sh -c "dinit-check -d /svc $s 2>&1 | grep -q 'No problems found'"
 done
 
+# --- Control races of a service slow to stop (tests/e2e/lib/races.sh) -----------------------------
+. /e2e-lib/races.sh
+race_checks
+
 # --- Timers: built-in runner as a dinit service ------------------------------------------
 ln -sf fake-systemd /usr/bin/journalctl
 cat > /usr/lib/systemd/system/e2e-tick.service <<'X'

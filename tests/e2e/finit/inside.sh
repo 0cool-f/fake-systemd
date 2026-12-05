@@ -386,6 +386,10 @@ wait_for "the service runs the new command" 5 cmdline_has e2e-regen "sleep 1015"
 expect "disable --now stops and disables" 0 "" systemctl disable --now e2e-regen
 expect "it is inactive" 3 "inactive" systemctl is-active e2e-regen
 
+# --- Control races of a service slow to stop (tests/e2e/lib/races.sh) -----------------------------
+. /e2e-lib/races.sh
+race_checks
+
 # --- Timers: the built-in runner is a finit service ------------------------------------------------------
 cat >/usr/lib/systemd/system/e2e-tick.service <<'X'
 [Unit]

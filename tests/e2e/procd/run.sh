@@ -51,7 +51,7 @@ chmod 777 "$out"
 
 status=0
 echo "# setup: OpenWrt, procd running"
-cid=$("$engine" run -d -v "$prefix/bin:/opt/fake-systemd:ro,Z" -v "$here:/e2e:ro,Z" -v "$root/tests/golden/procd:/golden:ro,Z" -v "$root/tests/corpus:/corpus:ro,Z" -v "$out:/out:Z" "$image" /sbin/init)
+cid=$("$engine" run -d -v "$prefix/bin:/opt/fake-systemd:ro,Z" -v "$here:/e2e:ro,Z" -v "$here/../lib:/e2e-lib:ro,Z" -v "$root/tests/golden/procd:/golden:ro,Z" -v "$root/tests/corpus:/corpus:ro,Z" -v "$out:/out:Z" "$image" /sbin/init)
 if wait_booted; then
     "$engine" exec "$cid" sh /e2e/inside.sh online || status=1
     # A shutdown runs the stop links, ExecStop= included, for the service that was only started
@@ -88,5 +88,5 @@ fi
 cid=
 
 echo "# setup: OpenWrt, no init running"
-"$engine" run --rm --init -v "$prefix/bin:/opt/fake-systemd:ro,Z" -v "$here:/e2e:ro,Z" -v "$root/tests/golden/procd:/golden:ro,Z" -v "$root/tests/corpus:/corpus:ro,Z" -v "$out:/out:Z" "$image" sh /e2e/inside.sh offline || status=1
+"$engine" run --rm --init -v "$prefix/bin:/opt/fake-systemd:ro,Z" -v "$here:/e2e:ro,Z" -v "$here/../lib:/e2e-lib:ro,Z" -v "$root/tests/golden/procd:/golden:ro,Z" -v "$root/tests/corpus:/corpus:ro,Z" -v "$out:/out:Z" "$image" sh /e2e/inside.sh offline || status=1
 exit $status

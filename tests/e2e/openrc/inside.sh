@@ -491,6 +491,10 @@ check "LimitNOFILE= applied through rc_ulimit" grep -qx 1234 /tmp/e2e-env.out
 check "Nice= applied" sh -c 'test "$(cut -d" " -f19 /proc/$(cat /run/openrc/options/e2e-env/child_pid)/stat)" = 5'
 expect "stop succeeds" 0 "" systemctl stop e2e-env
 
+# --- Control races of a service slow to stop (tests/e2e/lib/races.sh) -----------------------------
+. /e2e-lib/races.sh
+race_checks
+
 # --- Timers: built-in runner as an OpenRC service ------------------------------------------------
 cat >/usr/lib/systemd/system/e2e-tick.service <<'X'
 [Unit]

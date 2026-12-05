@@ -378,6 +378,10 @@ expect "restart picks the change up" 0 "" systemctl restart e2e-regen
 wait_for "the service runs the new command" 5 cmdline_has e2e-regen "sleep 1015"
 expect "stop succeeds" 0 "" systemctl stop e2e-regen
 
+# --- Control races of a service slow to stop (tests/e2e/lib/races.sh) -----------------------------
+. /e2e-lib/races.sh
+race_checks
+
 # --- Timers: the built-in runner is a Shepherd service -----------------------------------------------------
 cat >/usr/lib/systemd/system/e2e-tick.service <<'X'
 [Unit]

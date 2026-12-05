@@ -346,6 +346,10 @@ expect "the script stops what runs as the account" 0 "" /etc/rc.d/rc.user-ldap s
 check "nothing of it is left" sh -c '! pgrep -f "[s]leep 1008" >/dev/null'
 rm -f /etc/rc.d/rc.user-ldap /usr/lib/systemd/system/user-ldap.service
 
+# --- Control races of a service slow to stop (tests/e2e/lib/races.sh) -----------------------------
+. /e2e-lib/races.sh
+race_checks
+
 # --- Templates and the timer runner ----------------------------------------------------------------
 cat >/usr/lib/systemd/system/e2e-tpl@.service <<'X'
 [Service]

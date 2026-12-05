@@ -31,7 +31,7 @@ for mode in "$@"; do
     # --init gives the container a PID 1 that reaps the daemons start-stop-daemon orphans.
     "$engine" run --rm --init \
         -v "$prefix/bin:/opt/fake-systemd:ro,Z" \
-        -v "$here:/e2e:ro,Z" \
+        -v "$here:/e2e:ro,Z" -v "$here/../lib:/e2e-lib:ro,Z" \
         -v "$root/tests/golden/openrc:/golden:ro,Z" \
         "fake-systemd-e2e-openrc-$mode" sh "$script" || status=1
 done

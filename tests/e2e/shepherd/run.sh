@@ -28,7 +28,7 @@ for mode in offline online; do
     echo "# setup: $mode"
     "$engine" run --rm --init \
         -v "$prefix/bin:/opt/fake-systemd:ro,Z" \
-        -v "$here:/e2e:ro,Z" \
+        -v "$here:/e2e:ro,Z" -v "$here/../lib:/e2e-lib:ro,Z" \
         -v "$root/tests/golden/shepherd:/golden:ro,Z" \
         -v "$out:/out:Z" \
         "$image" sh /e2e/inside.sh "$mode" || status=1

@@ -32,7 +32,7 @@ trap cleanup EXIT INT TERM
 
 # mounts  (the options that give a container the binary, the tests and what they compare with)
 mounts() {
-    echo "-v $prefix/bin:/opt/fake-systemd:ro,Z -v $here:/e2e:ro,Z -v $root/tests/golden/66:/golden:ro,Z -v $out:/out:Z"
+    echo "-v $prefix/bin:/opt/fake-systemd:ro,Z -v $here:/e2e:ro,Z -v $here/../lib:/e2e-lib:ro,Z -v $root/tests/golden/66:/golden:ro,Z -v $out:/out:Z"
 }
 
 # wait_booted  (66 as PID 1 has started its scandir)

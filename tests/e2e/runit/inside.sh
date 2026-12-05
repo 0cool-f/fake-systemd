@@ -403,6 +403,10 @@ systemctl stop e2e-net >/dev/null 2>&1
 sv stop dhcpcd >/dev/null 2>&1
 rm /etc/runit/runsvdir/default/dhcpcd
 
+# --- Control races of a service slow to stop (tests/e2e/lib/races.sh) -----------------------------
+. /e2e-lib/races.sh
+race_checks
+
 # --- Timers: built-in runner as a runit service --------------------------------------------------
 cat >/usr/lib/systemd/system/e2e-tick.service <<'X'
 [Unit]

@@ -18,6 +18,6 @@ prefix="$root/.zig-cache/e2e-prefix"
 
 exec "$engine" run --rm \
     -v "$prefix/bin:/opt/fake-systemd:ro,Z" \
-    -v "$here:/e2e:ro,Z" \
+    -v "$here:/e2e:ro,Z" -v "$here/../lib:/e2e-lib:ro,Z" \
     -v "$root/tests/golden/runit:/golden:ro,Z" \
     fake-systemd-e2e-runit sh /e2e/inside.sh

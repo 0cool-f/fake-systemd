@@ -674,6 +674,10 @@ else
 fi
 expect "disable succeeds" 0 "" systemctl disable e2e-net2
 
+# --- Control races of a service slow to stop (tests/e2e/lib/races.sh) -----------------------------
+. /e2e-lib/races.sh
+race_checks
+
 # --- Timers: built-in runner as a daemon without supervision -----------------------------------------
 cat >/usr/lib/systemd/system/e2e-tick.service <<'X'
 [Unit]

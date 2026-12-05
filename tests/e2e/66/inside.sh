@@ -418,6 +418,10 @@ expect "daemon-reload drops what lost its unit" 0 "" systemctl daemon-reload
 check "66 no longer knows the service" test ! -e /var/lib/66/system/.resolve/service/e2e-regen
 check "its frontend file is gone" test ! -e /usr/share/66/service/e2e-regen
 
+# --- Control races of a service slow to stop (tests/e2e/lib/races.sh) -----------------------------
+. /e2e-lib/races.sh
+race_checks
+
 # --- Timers: the built-in runner as a 66 service ------------------------------------------------------------------
 cat >/usr/lib/systemd/system/e2e-tick.service <<'X'
 [Unit]

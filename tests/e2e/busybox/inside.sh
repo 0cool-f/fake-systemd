@@ -376,6 +376,10 @@ if [ "$setup" = runsv ]; then
     kill -HUP 1
 fi
 
+# --- Control races of a service slow to stop (tests/e2e/lib/races.sh) -----------------------------
+. /e2e-lib/races.sh
+race_checks
+
 # --- Timers: the built-in runner is a service of this init ---------------------------------------------------------
 cat >/usr/lib/systemd/system/e2e-tick.service <<'X'
 [Unit]

@@ -35,7 +35,7 @@ trap cleanup EXIT INT TERM
 mounts() {
     family=debian
     case $1 in redhat) family=redhat ;; esac
-    echo "-v $prefix/bin:/opt/fake-systemd:ro,Z -v $here:/e2e:ro,Z -v $root/tests/golden/sysvinit-$family:/golden:ro,Z -v $root/tests/corpus:/corpus:ro,Z -v $out:/out:Z"
+    echo "-v $prefix/bin:/opt/fake-systemd:ro,Z -v $here:/e2e:ro,Z -v $here/../lib:/e2e-lib:ro,Z -v $root/tests/golden/sysvinit-$family:/golden:ro,Z -v $root/tests/corpus:/corpus:ro,Z -v $out:/out:Z"
 }
 
 # wait_runlevel  (sysvinit as PID 1 has entered runlevel 2)

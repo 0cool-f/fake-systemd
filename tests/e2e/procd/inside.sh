@@ -362,6 +362,10 @@ for f in /golden/*.procd; do
     rm -f "/etc/init.d/$n"
 done
 
+# --- Control races of a service slow to stop (tests/e2e/lib/races.sh) -----------------------------
+. /e2e-lib/races.sh
+race_checks
+
 # --- Templates and the timer runner ----------------------------------------------------------------
 cat >/usr/lib/systemd/system/e2e-tpl@.service <<'X'
 [Service]

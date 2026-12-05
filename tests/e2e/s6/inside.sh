@@ -634,6 +634,10 @@ fi
 wait_for "starting the unit started the provider" 10 sh -c "s6-svstat '$pd' | grep -q '^up '"
 systemctl stop e2e-net >/dev/null 2>&1
 
+# --- Control races of a service slow to stop (tests/e2e/lib/races.sh) -----------------------------
+. /e2e-lib/races.sh
+race_checks
+
 # --- Timers: built-in runner as a service --------------------------------------------------------------------
 cat >/usr/lib/systemd/system/e2e-tick.service <<'X'
 [Unit]

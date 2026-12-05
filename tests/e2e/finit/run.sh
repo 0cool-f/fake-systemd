@@ -29,7 +29,7 @@ trap cleanup EXIT INT TERM
 
 # mounts  (the options that give a container the binary, the tests, the goldens and a directory the host reads)
 mounts() {
-    echo "-v $prefix/bin:/opt/fake-systemd:ro,Z -v $here:/e2e:ro,Z -v $root/tests/golden/finit:/golden:ro,Z -v $root/tests/corpus:/corpus:ro,Z -v $out:/out:Z"
+    echo "-v $prefix/bin:/opt/fake-systemd:ro,Z -v $here:/e2e:ro,Z -v $here/../lib:/e2e-lib:ro,Z -v $root/tests/golden/finit:/golden:ro,Z -v $root/tests/corpus:/corpus:ro,Z -v $out:/out:Z"
 }
 
 status=0

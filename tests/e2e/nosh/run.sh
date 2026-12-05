@@ -29,7 +29,7 @@ for mode in offline online; do
     echo "# setup: $mode"
     "$engine" run --rm --init --cap-add SYS_ADMIN \
         -v "$prefix/bin:/opt/fake-systemd:ro,Z" \
-        -v "$here:/e2e:ro,Z" \
+        -v "$here:/e2e:ro,Z" -v "$here/../lib:/e2e-lib:ro,Z" \
         -v "$root/tests/golden/nosh:/golden:ro,Z" \
         -v "$root/tests/corpus:/corpus:ro,Z" \
         "$image" sh /e2e/inside.sh "$mode" || status=1

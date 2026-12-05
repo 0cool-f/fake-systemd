@@ -285,6 +285,11 @@ expect "daemon-reload with the service manager running" 0 "" systemctl daemon-re
 check "the record and the bundle are gone" sh -c 'test ! -e /etc/service-bundles/services/e2e-gone && test ! -e /etc/service-bundles/fake-systemd/e2e-gone'
 check "so is its link in the target" sh -c '! test -L /etc/service-bundles/targets/multi-user/wants/e2e-gone || ! test -e /etc/service-bundles/targets/multi-user/wants/e2e-gone'
 
+# --- Control races of a service slow to stop (tests/e2e/lib/races.sh) -----------------------------
+. /e2e-lib/races.sh
+fakecg e2e-slowstop
+race_checks
+
 # --- Timers: the built-in runner is a nosh service -----------------------------------------------------------
 cat >/usr/lib/systemd/system/e2e-tick.service <<'X'
 [Unit]

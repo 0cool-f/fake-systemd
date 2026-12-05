@@ -32,7 +32,7 @@ for mode in "$@"; do
     "$here/../lib/image.sh" "fake-systemd-e2e-s6-$image" "$here/$image"
     "$engine" run --rm -e "E2E_MODE=$mode" \
         -v "$prefix/bin:/opt/fake-systemd:ro,Z" \
-        -v "$here:/e2e:ro,Z" \
+        -v "$here:/e2e:ro,Z" -v "$here/../lib:/e2e-lib:ro,Z" \
         -v "$root/tests/golden/$golden:/golden:ro,Z" \
         "fake-systemd-e2e-s6-$image" sh /e2e/inside.sh || status=1
 done
