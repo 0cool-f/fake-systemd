@@ -66,7 +66,9 @@ cmdline_has() { cmdline "$1" | grep -q "$2"; }
 # fakecg NAME...  (the control group directories the run script of a bundle moves into)
 fakecg() { for n in "$@"; do mkdir -p "/sys/fs/$n.service" 2>/dev/null && : >"/sys/fs/$n.service/cgroup.procs"; done; return 0; }
 
-install -m 755 /opt/fake-systemd/fake-systemd /usr/bin/fake-systemd
+# Replaced by a rename: services started at boot may already run the binary.
+install -m 755 /opt/fake-systemd/fake-systemd /usr/bin/.fake-systemd.new
+mv -f /usr/bin/.fake-systemd.new /usr/bin/fake-systemd
 ln -sf fake-systemd /usr/bin/systemctl
 ln -sf fake-systemd /usr/bin/journalctl
 mkdir -p /usr/lib/systemd/system /usr/local/bin

@@ -63,7 +63,7 @@ unit() { printf '[Unit]\nDescription=%s\n[Service]\n%s\n[Install]\nWantedBy=mult
 # instance NAME  (the first instance procd lists for NAME, as a JSON text)
 instance() { ubus call service list "{\"name\": \"$1\"}"; }
 
-# Replaced by a rename: in the boot phase procd is already running the binary from its start links.
+# Replaced by a rename: services started at boot may already run the binary.
 cp /opt/fake-systemd/fake-systemd /usr/bin/.fake-systemd.new
 chmod 755 /usr/bin/.fake-systemd.new
 mv -f /usr/bin/.fake-systemd.new /usr/bin/fake-systemd

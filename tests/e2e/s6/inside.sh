@@ -63,7 +63,9 @@ active() { systemctl is-active "$1" | grep -q "^$2\$"; }
 count() { [ -e "$1" ] && wc -l <"$1" | tr -d ' '; }
 
 mode=${E2E_MODE:?}
-install -m 755 /opt/fake-systemd/fake-systemd /usr/bin/fake-systemd
+# Replaced by a rename: services started at boot may already run the binary.
+install -m 755 /opt/fake-systemd/fake-systemd /usr/bin/.fake-systemd.new
+mv -f /usr/bin/.fake-systemd.new /usr/bin/fake-systemd
 ln -sf fake-systemd /usr/bin/systemctl
 ln -sf fake-systemd /usr/bin/journalctl
 mkdir -p /usr/lib/systemd/system /usr/lib/systemd/user /etc/default

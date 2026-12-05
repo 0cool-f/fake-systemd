@@ -70,7 +70,9 @@ s66enabled() { [ "$(66 status -nf enabled "$1" 2>/dev/null | head -n 1)" = yes ]
 s66state() { [ "$(66 runstate -nf state "$1" 2>/dev/null | head -n 1)" = "$2" ]; }
 s66pid() { 66 runstate -nf pid "$1" 2>/dev/null | head -n 1; }
 
-install -m 755 /opt/fake-systemd/fake-systemd /usr/bin/fake-systemd
+# Replaced by a rename: services started at boot may already run the binary.
+install -m 755 /opt/fake-systemd/fake-systemd /usr/bin/.fake-systemd.new
+mv -f /usr/bin/.fake-systemd.new /usr/bin/fake-systemd
 ln -sf fake-systemd /usr/bin/systemctl
 ln -sf fake-systemd /usr/bin/journalctl
 mkdir -p /usr/lib/systemd/system /usr/lib/systemd/user /usr/local/bin

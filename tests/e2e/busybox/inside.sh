@@ -65,7 +65,9 @@ count() { [ -e "$1" ] && wc -l <"$1" | tr -d ' '; }
 # is_pid VALUE  (a number above 1)
 is_pid() { case $1 in ''|*[!0-9]*) return 1 ;; esac; [ "$1" -gt 1 ]; }
 
-install -m 755 /opt/fake-systemd/fake-systemd /usr/bin/fake-systemd
+# Replaced by a rename: services started at boot may already run the binary.
+install -m 755 /opt/fake-systemd/fake-systemd /usr/bin/.fake-systemd.new
+mv -f /usr/bin/.fake-systemd.new /usr/bin/fake-systemd
 ln -sf fake-systemd /usr/bin/systemctl
 ln -sf fake-systemd /usr/bin/journalctl
 mkdir -p /usr/lib/systemd/system /usr/local/bin

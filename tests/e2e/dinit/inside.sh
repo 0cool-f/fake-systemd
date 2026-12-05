@@ -44,7 +44,9 @@ wait_for() {
     fail "$desc" "timed out after ${secs}s: $*"
 }
 
-install -m 755 /opt/fake-systemd/fake-systemd /usr/bin/fake-systemd
+# Replaced by a rename: services started at boot may already run the binary.
+install -m 755 /opt/fake-systemd/fake-systemd /usr/bin/.fake-systemd.new
+mv -f /usr/bin/.fake-systemd.new /usr/bin/fake-systemd
 ln -sf fake-systemd /usr/bin/systemctl
 mkdir -p /usr/lib/dinit.d /etc/dinit.d/boot.d /usr/lib/systemd/system /etc/default
 printf 'type = internal\nwaits-for.d = /etc/dinit.d/boot.d\n' > /usr/lib/dinit.d/boot

@@ -59,7 +59,9 @@ count() { [ -e "$1" ] && wc -l <"$1" | tr -d ' '; }
 as_tester() { setpriv --reuid=tester --regid=tester --init-groups env HOME=/home/tester XDG_RUNTIME_DIR=/run/user/1000 PATH="$PATH" "$@"; }
 pidof_service() { cat "/run/openrc/options/$1/child_pid" 2>/dev/null || cat "/run/$1.pid"; }
 
-install -m 755 /opt/fake-systemd/fake-systemd /usr/bin/fake-systemd
+# Replaced by a rename: services started at boot may already run the binary.
+install -m 755 /opt/fake-systemd/fake-systemd /usr/bin/.fake-systemd.new
+mv -f /usr/bin/.fake-systemd.new /usr/bin/fake-systemd
 ln -sf fake-systemd /usr/bin/systemctl
 ln -sf fake-systemd /usr/bin/journalctl
 mkdir -p /usr/lib/systemd/system /usr/lib/systemd/user /etc/default

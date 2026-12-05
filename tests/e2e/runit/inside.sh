@@ -57,7 +57,9 @@ svrun() { sv status "$1" | grep -q '^run:'; }
 count() { [ -e "$1" ] && wc -l <"$1" | tr -d ' '; }
 as_tester() { chpst -u tester env HOME=/home/tester PATH="$PATH" "$@"; }
 
-install -m 755 /opt/fake-systemd/fake-systemd /usr/bin/fake-systemd
+# Replaced by a rename: services started at boot may already run the binary.
+install -m 755 /opt/fake-systemd/fake-systemd /usr/bin/.fake-systemd.new
+mv -f /usr/bin/.fake-systemd.new /usr/bin/fake-systemd
 ln -sf fake-systemd /usr/bin/systemctl
 ln -sf fake-systemd /usr/bin/journalctl
 mkdir -p /usr/lib/systemd/system /usr/lib/systemd/user /etc/default /etc/sv /etc/runit/runsvdir/default /run/runit/runsvdir
