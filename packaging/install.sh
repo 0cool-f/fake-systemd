@@ -144,6 +144,14 @@ for n in systemctl journalctl; do
     fi
 done
 
+# A systemctl earlier in the default PATH, such as the one of nosh-systemd-shims, shadows the installed one.
+for d in "$root/usr/local/sbin" "$root/usr/local/bin"; do
+    if { [ -e "$d/systemctl" ] || [ -L "$d/systemctl" ]; } && ! is_ours "$d/systemctl"; then
+        [ "$force" -eq 1 ] || die "$d/systemctl exists and would shadow $bin/systemctl (nosh-systemd-shims?): remove it, or use --force to install anyway"
+        warn "$d/systemctl shadows $bin/systemctl in the default PATH"
+    fi
+done
+
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/fake-systemd-install.XXXXXX") || die "cannot create a temporary directory"
 
 if [ -n "$from" ]; then

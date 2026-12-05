@@ -84,6 +84,12 @@ check "a regular systemctl is refused without --force and replaced with it" "$al
     ! sh /i/install.sh --from /from 2>/dev/null && [ "$(cat /usr/bin/systemctl)" = real ] && [ ! -e /usr/bin/fake-systemd ] &&
     sh /i/install.sh --from /from --force 2>/dev/null && [ "$(readlink /usr/bin/systemctl)" = fake-systemd ]'
 
+check "a systemctl in /usr/local/bin is refused without --force and kept with it" "$alpine" "$work/good" '
+    mkdir -p /usr/local/bin && ln -s system-control /usr/local/bin/systemctl &&
+    ! sh /i/install.sh --from /from 2>/dev/null && [ ! -e /usr/bin/fake-systemd ] &&
+    sh /i/install.sh --from /from --force 2>/tmp/err && grep -q "shadows" /tmp/err &&
+    [ "$(readlink /usr/local/bin/systemctl)" = system-control ] && [ "$(readlink /usr/bin/systemctl)" = fake-systemd ]'
+
 check "a checksum mismatch is refused and installs nothing" "$alpine" "$work/bad" '
     ! sh /i/install.sh --from /from 2>/tmp/err && grep -q "checksum mismatch" /tmp/err && [ ! -e /usr/bin/fake-systemd ]'
 

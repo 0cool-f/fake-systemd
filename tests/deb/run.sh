@@ -1,7 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Tests the amd64 .deb offline in the pinned Debian and Devuan images: install with apt-get, version,
-# links, file list, removal and purge, and the refusal to install next to a systemd package.
+# links, file list, removal and purge, and the refusal to install next to systemd or the systemd shims of nosh.
 # Usage: tests/deb/run.sh [DIR]   (DIR holds the .deb; without it one is built into .zig-cache;
 # CONTAINER_ENGINE overrides podman)
 # The scenarios are sh programs for the container, so single quotes without expansion are intended.
@@ -66,8 +66,8 @@ lifecycle='
 check "debian: install, version, links, file list, remove, reinstall and purge" "$debian" "$lifecycle"
 check "devuan: install, version, links, file list, remove, reinstall and purge" "$devuan" "$lifecycle"
 
-check "the package declares its architecture and conflicts with systemd" "$debian" '
-    [ "$(dpkg-deb -f /d/$DEB Conflicts)" = "systemd-sysv, systemd, systemctl" ] &&
+check "the package declares its architecture and conflicts with systemd and the systemctl of nosh" "$debian" '
+    [ "$(dpkg-deb -f /d/$DEB Conflicts)" = "systemd-sysv, systemd, systemctl, nosh-systemd-shims" ] &&
     [ "$(dpkg-deb -f /d/$DEB Architecture)" = amd64 ]'
 
 # apt resolves the Conflicts by removing systemd, so only the simulation is run; dpkg itself refuses.
@@ -79,6 +79,12 @@ check "debian: next to an installed systemd package dpkg refuses and apt plans i
     cp /d/$DEB /tmp/ && ! dpkg -i /tmp/$DEB >/dev/null 2>&1 &&
     [ ! -e /usr/bin/fake-systemd ] &&
     apt-get -s install /tmp/$DEB 2>/dev/null | grep -q "^Remv systemd "'
+
+check "debian: next to the systemd shims of nosh dpkg refuses" "$debian" '
+    mkdir -p /tmp/stub/DEBIAN &&
+    printf "Package: nosh-systemd-shims\nVersion: 1.42\nArchitecture: all\nMaintainer: test <test@example.invalid>\nDescription: stub\n" >/tmp/stub/DEBIAN/control &&
+    dpkg-deb --build /tmp/stub /tmp/shims.deb >/dev/null && dpkg -i /tmp/shims.deb >/dev/null &&
+    cp /d/$DEB /tmp/ && ! dpkg -i /tmp/$DEB >/dev/null 2>&1 && [ ! -e /usr/bin/fake-systemd ]'
 
 echo "# $passed passed, $failed failed"
 [ "$failed" -eq 0 ]

@@ -56,7 +56,7 @@ Version: $debversion-1
 Architecture: $arch
 Maintainer: 0cool-f <0cool-f@users.noreply.github.com>
 Installed-Size: $(((size + 1023) / 1024))
-Conflicts: systemd-sysv, systemd, systemctl
+Conflicts: systemd-sysv, systemd, systemctl, nosh-systemd-shims
 Section: admin
 Priority: optional
 Homepage: https://github.com/0cool-f/fake-systemd
@@ -67,7 +67,8 @@ Description: systemctl and journalctl compatibility layer for systems without sy
  init that is running.
  .
  The package provides systemctl and journalctl as links to the binary, so it
- conflicts with systemd, systemd-sysv and systemctl.
+ conflicts with systemd, systemd-sysv, systemctl and nosh-systemd-shims, whose
+ systemctl in /usr/local/bin would shadow it.
 CONTROL
 chmod 0644 "$work/pkg/DEBIAN/control"
 chmod 0755 "$work/pkg" "$work/pkg/DEBIAN" "$work/pkg/usr" "$work/pkg/usr/bin" "$work/pkg/usr/share" "$work/pkg/usr/share/doc" "$doc"
