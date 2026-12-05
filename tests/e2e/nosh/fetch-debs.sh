@@ -1,8 +1,9 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Downloads the nosh 1.41 packages listed in debs.sha256 into a directory (default: debs/ beside this
+# Downloads the nosh 1.42 packages listed in debs.sha256 into a directory (default: debs/ beside this
 # script), skipping files that already match their sha256 and retrying transient failures with a backoff.
 # The author's repository is plain HTTP, so every file is verified before it is kept; NOSH_REPO overrides it.
+# Packages not listed are removed from the directory.
 # Usage: tests/e2e/nosh/fetch-debs.sh [directory]
 set -eu
 
@@ -34,3 +35,9 @@ while read -r sum name; do
         n=$((n + 1))
     done
 done <"$here/debs.sha256"
+
+# The image installs every package in the directory, so those of other versions go.
+for f in "$dir"/*.deb; do
+    [ -e "$f" ] || continue
+    grep -q "  $(basename "$f")\$" "$here/debs.sha256" || { rm -f "$f"; echo "fetch-debs: $(basename "$f") removed"; }
+done

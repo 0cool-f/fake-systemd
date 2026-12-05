@@ -251,7 +251,7 @@ const shepherd_generic: BackendDirs = .{
 
 /// nosh keeps service bundles under `/etc/service-bundles/services` (administrator) and the same
 /// under `/usr/local/etc` and `/var/local`; target bundles with their `wants/` links are in the
-/// sibling `targets/`. Generated bundles go to the first directory. Checked against nosh 1.41.
+/// sibling `targets/`. Generated bundles go to the first directory. Checked against nosh 1.42.
 const nosh_generic: BackendDirs = .{
     .provenance = .spec,
     .admin = &.{ "/etc/service-bundles/services", "/usr/local/etc/service-bundles/services", "/var/local/service-bundles/services" },

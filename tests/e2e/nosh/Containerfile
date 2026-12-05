@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Debian with nosh 1.41 from the binary packages of its author, fetched by fetch-debs.sh into debs/ and
+# Debian with nosh 1.42 from the binary packages of its author, fetched by fetch-debs.sh into debs/ and
 # checked again here against debs.sha256 before they are installed.
 FROM docker.io/library/debian:trixie-20261123-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 
