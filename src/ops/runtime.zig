@@ -88,17 +88,44 @@ fn one(s: *Session, verb: Verb, name: Name) !u8 {
     }
     if (try lifecycle.earlyOutcome(s, verb.name(), &plan)) |code| return code;
 
-    const service = plan.service().?;
+    const current = (try pipeline.currentService(s, &plan)).?;
     switch (verb) {
-        .stop, .reload => {},
-        .try_restart, .try_reload_or_restart => if (!isActive(s, service)) return Exit.success,
+        .try_restart, .try_reload_or_restart => if (!isActive(s, current)) return Exit.success,
         else => {},
     }
-    switch (verb) {
-        .stop, .reload => {},
-        else => _ = try pipeline.commit(s, &plan, .explicit),
+    if (try pipeline.replacedService(s, &plan)) |old| {
+        if (stopsService(verb, &plan)) return replace(s, verb, &plan, old);
     }
+    switch (verb) {
+        .stop, .reload => return call(s, verb, &plan, current),
+        else => {},
+    }
+    const service = try pipeline.commit(s, &plan, .explicit);
     return call(s, verb, &plan, service);
+}
+
+/// True when the verb stops the service of `plan` or starts it again.
+fn stopsService(verb: Verb, plan: *const pipeline.Plan) bool {
+    return switch (verb) {
+        .stop, .restart, .try_restart => true,
+        .reload_or_restart, .try_reload_or_restart => plan.unit.?.exec_reload.len == 0,
+        else => false,
+    };
+}
+
+/// `stop` or a restart of a unit whose generated service `old` a native one replaces: `old` stops
+/// through its own files, which then make room for the native service, started again unless the
+/// verb is `stop`.
+fn replace(s: *Session, verb: Verb, plan: *const pipeline.Plan, old: []const u8) !u8 {
+    if (isActive(s, old)) {
+        s.deps.backend.stop(s.env(), old) catch |e| return s.backendFailed(verb.name(), plan.name.full, e);
+    }
+    s.replaced_stopped = true;
+    const committed = pipeline.commit(s, plan, .explicit);
+    s.replaced_stopped = false;
+    const service = try committed;
+    if (verb == .stop) return Exit.success;
+    return call(s, .start, plan, service);
 }
 
 pub fn run(s: *Session, verb: Verb) !u8 {
@@ -137,7 +164,7 @@ pub fn kill(s: *Session) !u8 {
             agg.note(Exit.not_installed);
         } else if (try lifecycle.earlyOutcome(s, "kill", &plan)) |code| {
             agg.note(code);
-        } else if (s.deps.backend.kill(s.env(), plan.service().?, killSignal(s))) {} else |e| {
+        } else if (s.deps.backend.kill(s.env(), (try pipeline.currentService(s, &plan)).?, killSignal(s))) {} else |e| {
             agg.note(s.backendFailed("kill", n.full, e));
         }
     }

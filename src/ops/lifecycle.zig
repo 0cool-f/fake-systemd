@@ -181,7 +181,7 @@ fn disableOne(s: *Session, name: Name, plan: *const pipeline.Plan, stop_now: boo
         else => {},
     }
     if (try earlyOutcome(s, "disable", plan)) |code| return code;
-    const service = plan.service().?;
+    const service = (try pipeline.currentService(s, plan)).?;
     if (plan.outcome == .generate and !pipeline.hasInstallConfig(plan.unit.?)) {
         try cli.output.writeNoInstallConfig(s.err());
         return Exit.success;
@@ -253,7 +253,7 @@ fn removePath(s: *Session, path: []const u8) !void {
 
 fn stopAndDisableForMask(s: *Session, name: Name) !void {
     const plan = try pipeline.prepare(s, name);
-    const service = plan.service() orelse return;
+    const service = (try pipeline.currentService(s, &plan)) orelse return;
     const env = s.env();
     if (!s.ctx.offline) {
         const st = s.deps.backend.status(env, service) catch return;

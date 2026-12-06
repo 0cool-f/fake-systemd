@@ -1031,3 +1031,189 @@ test "a script that cannot be read in full is an error, not a native script whos
     try testing.expect(t.run(&.{ "kill", "foo" }) != 0);
     try testing.expect(!f.sc.called(&.{"kill"}));
 }
+
+// ---- package copies and native services that replace generated ones ---------------------------
+
+const package_script = "#!/sbin/openrc-run\ncommand=/usr/bin/foo\n";
+
+/// `foo` generated and enabled, stopped, on a root whose package manager is the one of `db`.
+fn generatedFoo(f: *Fixture, db: []const u8) !void {
+    const t = &f.t;
+    if (db.len > 0) try t.write(db, "", 0o644);
+    try testing.expectEqual(@as(u8, 0), t.run(&.{ "enable", "foo" }));
+    // rc-update only runs in the fixture: the link it makes is written here.
+    try t.fs.makePath(runlevel);
+    try t.fs.symLink(init_d ++ "/foo", runlevel ++ "/foo");
+    f.sc.calls.clearRetainingCapacity();
+    f.status("foo", 3);
+}
+
+test "a package copy parked next to an intact generated script takes its place" {
+    var f: Fixture = .{};
+    try f.init();
+    defer f.deinit();
+    const t = &f.t;
+    try generatedFoo(&f, "/lib/apk/db/installed");
+    try t.write(init_d ++ "/foo.apk-new", package_script, 0o755);
+    try testing.expectEqual(@as(u8, 0), t.run(&.{"daemon-reload"}));
+    try h.expectContains(t.stderr(), "foo.service: apk installed /etc/init.d/foo.apk-new; it takes the place of the generated /etc/init.d/foo");
+    try testing.expectEqualStrings(package_script, try t.read(init_d ++ "/foo"));
+    try testing.expect(!t.exists(init_d ++ "/foo.apk-new"));
+    try testing.expectEqualStrings(init_d ++ "/foo", try f.link("foo"));
+    try h.expectContains(try t.read("/var/lib/fake-systemd/openrc/index"), "unit\tfoo.service\tsystem\tvendor\tnative\t");
+    try f.expectNoCall(&.{ "rc-update", "del" });
+
+    try testing.expectEqual(@as(u8, 0), t.run(&.{"daemon-reload"}));
+    try h.expectNotContains(t.stderr(), "foo.service");
+}
+
+test "the copy of dpkg replaces the generated script once dpkg is configured, not before" {
+    var f: Fixture = .{};
+    try f.init();
+    defer f.deinit();
+    const t = &f.t;
+    try generatedFoo(&f, "/var/lib/dpkg/status");
+    const ours = try t.read(init_d ++ "/foo");
+    try t.write(init_d ++ "/foo.dpkg-new", package_script, 0o755);
+    try testing.expectEqual(@as(u8, 0), t.run(&.{"daemon-reload"}));
+    try h.expectContains(t.stderr(), "foo.service: dpkg left /etc/init.d/foo.dpkg-new unconfigured next to the generated /etc/init.d/foo; run 'systemctl revert foo.service', then 'dpkg --configure -a'");
+    try testing.expectEqualStrings(ours, try t.read(init_d ++ "/foo"));
+    try testing.expect(t.exists(init_d ++ "/foo.dpkg-new"));
+
+    try t.fs.rename(init_d ++ "/foo.dpkg-new", init_d ++ "/foo.dpkg-dist");
+    try testing.expectEqual(@as(u8, 0), t.run(&.{"daemon-reload"}));
+    try h.expectContains(t.stderr(), "dpkg installed /etc/init.d/foo.dpkg-dist; it takes the place");
+    try testing.expectEqualStrings(package_script, try t.read(init_d ++ "/foo"));
+}
+
+test "a parked copy stays where it is next to an edited script, beside another copy, or when it runs another program" {
+    var f: Fixture = .{};
+    try f.init();
+    defer f.deinit();
+    const t = &f.t;
+    try generatedFoo(&f, "/var/db/pkg/app-misc/foo-1/CONTENTS");
+    const ours = try t.read(init_d ++ "/foo");
+
+    try t.write(init_d ++ "/._cfg0000_foo", "#!/sbin/openrc-run\ncommand=/usr/bin/other\n", 0o755);
+    try testing.expectEqual(@as(u8, 0), t.run(&.{"daemon-reload"}));
+    try h.expectContains(t.stderr(), "foo.service: portage installed /etc/init.d/._cfg0000_foo next to the generated /etc/init.d/foo, and it does not run the ExecStart= program of the unit; run 'systemctl revert foo.service' or merge it with etc-update or dispatch-conf");
+    try testing.expectEqualStrings(ours, try t.read(init_d ++ "/foo"));
+
+    try t.write(init_d ++ "/._cfg0001_foo", package_script, 0o755);
+    try testing.expectEqual(@as(u8, 0), t.run(&.{"daemon-reload"}));
+    try h.expectContains(t.stderr(), "foo.service: several package copies wait next to the generated /etc/init.d/foo");
+    try testing.expectEqualStrings(ours, try t.read(init_d ++ "/foo"));
+
+    try t.fs.deleteFile(init_d ++ "/._cfg0000_foo");
+    const edited = try std.mem.concat(t.a(), u8, &.{ ours, "# local tweak\n" });
+    try t.write(init_d ++ "/foo", edited, 0o755);
+    try testing.expectEqual(@as(u8, 0), t.run(&.{"daemon-reload"}));
+    try h.expectContains(t.stderr(), "installed /etc/init.d/._cfg0001_foo next to the generated /etc/init.d/foo, which was edited");
+    try testing.expectEqualStrings(edited, try t.read(init_d ++ "/foo"));
+    try testing.expect(t.exists(init_d ++ "/._cfg0001_foo"));
+
+    // Last: the verify entry point leaves the context in dry-run mode.
+    const req = (try h.cli.verify.parse(t.a(), &.{ "--verify", "foo" })).ok;
+    t.out.clearRetainingCapacity();
+    try testing.expectEqual(@as(u8, 0), h.ops.verifyUnits(&t.ctx, t.deps(), req));
+    try h.expectContains(t.stdout(), "  the package copy /etc/init.d/._cfg0001_foo stays next to the generated /etc/init.d/foo: the generated file was edited\n");
+}
+
+test "copies of a package manager that is not installed are neither replacements nor services" {
+    var f: Fixture = .{};
+    try f.init();
+    defer f.deinit();
+    const t = &f.t;
+    try generatedFoo(&f, "");
+    const ours = try t.read(init_d ++ "/foo");
+    try t.write(init_d ++ "/foo.pacnew", package_script, 0o755);
+    try testing.expectEqual(@as(u8, 0), t.run(&.{"daemon-reload"}));
+    try testing.expectEqualStrings("", t.stderr());
+    try testing.expectEqualStrings(ours, try t.read(init_d ++ "/foo"));
+    try testing.expect(t.exists(init_d ++ "/foo.pacnew"));
+}
+
+test "dry-run shows the move of a parked copy and changes nothing" {
+    var f: Fixture = .{};
+    try f.init();
+    defer f.deinit();
+    const t = &f.t;
+    try generatedFoo(&f, "/var/lib/pacman/local");
+    const ours = try t.read(init_d ++ "/foo");
+    try t.write(init_d ++ "/foo.pacnew", package_script, 0o755);
+    try testing.expectEqual(@as(u8, 0), t.run(&.{ "--dry-run", "daemon-reload" }));
+    try h.expectContains(t.stdout(), "remove /etc/init.d/foo\n");
+    try h.expectContains(t.stdout(), "move /etc/init.d/foo.pacnew -> /etc/init.d/foo\n");
+    try testing.expectEqualStrings(ours, try t.read(init_d ++ "/foo"));
+    try testing.expect(t.exists(init_d ++ "/foo.pacnew"));
+}
+
+test "a running generated service keeps its script until restart stops it, puts the copy in place and starts it" {
+    var f: Fixture = .{};
+    try f.init();
+    defer f.deinit();
+    const t = &f.t;
+    try generatedFoo(&f, "/lib/apk/db/installed");
+    f.sc.rules = &.{};
+    f.status("foo", 0);
+    const ours = try t.read(init_d ++ "/foo");
+    try t.write(init_d ++ "/foo.apk-new", package_script, 0o755);
+    try testing.expectEqual(@as(u8, 0), t.run(&.{"daemon-reload"}));
+    try h.expectContains(t.stderr(), "foo.service: native service 'foo' (/etc/init.d/foo) replaces the generated 'foo', which runs now and is kept until 'systemctl restart foo.service' or 'systemctl stop foo.service'");
+    try testing.expectEqualStrings(ours, try t.read(init_d ++ "/foo"));
+
+    f.sc.calls.clearRetainingCapacity();
+    try testing.expectEqual(@as(u8, 0), t.run(&.{ "restart", "foo" }));
+    try f.expectCalled(&.{ "rc-service", "foo", "stop" });
+    try f.expectCalled(&.{ "rc-service", "foo", "start" });
+    try f.expectNoCall(&.{ "rc-service", "foo", "restart" });
+    try testing.expectEqualStrings(package_script, try t.read(init_d ++ "/foo"));
+    var stop_at: ?usize = null;
+    var start_at: ?usize = null;
+    for (f.sc.calls.items, 0..) |c, i| {
+        if (c.len == 3 and std.mem.eql(u8, c[1], "foo") and std.mem.eql(u8, c[2], "stop")) stop_at = i;
+        if (c.len == 3 and std.mem.eql(u8, c[1], "foo") and std.mem.eql(u8, c[2], "start")) start_at = i;
+    }
+    try testing.expect(stop_at.? < start_at.?);
+}
+
+test "a native service under another name takes over a stopped unit with its boot enablement" {
+    var f: Fixture = .{};
+    try f.init();
+    defer f.deinit();
+    const t = &f.t;
+    try generatedFoo(&f, "");
+    try t.write(init_d ++ "/foo-daemon", package_script, 0o755);
+    try testing.expectEqual(@as(u8, 0), t.run(&.{"daemon-reload"}));
+    try h.expectContains(t.stderr(), "using native service 'foo-daemon'");
+    try testing.expect(!t.exists(init_d ++ "/foo"));
+    try f.expectCalled(&.{ "rc-update", "del", "foo", "default" });
+    try f.expectCalled(&.{ "rc-update", "add", "foo-daemon", "default" });
+    try f.expectNoCall(&.{ "rc-service", "foo-daemon", "start" });
+}
+
+test "a running service under another name is stopped through its own script before the native one replaces it" {
+    var f: Fixture = .{};
+    try f.init();
+    defer f.deinit();
+    const t = &f.t;
+    try generatedFoo(&f, "");
+    f.sc.rules = &.{};
+    f.status("foo", 0);
+    f.status("foo-daemon", 3);
+    try t.write(init_d ++ "/foo-daemon", package_script, 0o755);
+
+    try testing.expectEqual(@as(u8, 0), t.run(&.{ "is-active", "foo" }));
+    try testing.expectEqualStrings("active\n", t.stdout());
+    try testing.expectEqual(@as(u8, 0), t.run(&.{ "start", "foo" }));
+    try h.expectContains(t.stderr(), "replaces the generated 'foo', which runs now and is kept");
+    try testing.expect(t.exists(init_d ++ "/foo"));
+    try f.expectNoCall(&.{ "rc-service", "foo-daemon" });
+
+    f.sc.calls.clearRetainingCapacity();
+    try testing.expectEqual(@as(u8, 0), t.run(&.{ "stop", "foo" }));
+    try f.expectCalled(&.{ "rc-service", "foo", "stop" });
+    try testing.expect(!t.exists(init_d ++ "/foo"));
+    try f.expectCalled(&.{ "rc-update", "add", "foo-daemon", "default" });
+    try f.expectNoCall(&.{ "rc-service", "foo-daemon", "start" });
+}

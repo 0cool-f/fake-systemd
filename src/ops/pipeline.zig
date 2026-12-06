@@ -15,6 +15,7 @@ const classify = unit.classify;
 const resolve = unit.resolve;
 const Name = unit.name.Name;
 const interface = backend_pkg.interface;
+const parked_pkg = backend_pkg.parked;
 
 pub const Gen = struct {
     generated: interface.Generated,
@@ -37,6 +38,27 @@ pub const Outcome = union(enum) {
     conflict: interface.NativeService,
 };
 
+/// A copy of the generated command file of a unit that a package manager installed next to it (§9).
+pub const Parked = struct {
+    /// Generated file the copy stands for.
+    target: []const u8,
+    copy: []const u8,
+    manager: parked_pkg.Manager,
+    /// Why the copy cannot take the place of the generated file; null when it does.
+    blocked: ?Blocked = null,
+
+    pub const Blocked = enum {
+        /// The generated file was edited.
+        modified,
+        /// There is more than one copy.
+        several,
+        /// dpkg stopped before configuring the package.
+        unconfigured,
+        /// The copy runs another program, or none that can be read.
+        other_program,
+    };
+};
+
 pub const Plan = struct {
     name: Name,
     resolved: resolve.Resolved,
@@ -47,6 +69,8 @@ pub const Plan = struct {
     src_stat: u64 = 0,
     executables: []const index_pkg.Index.Exec = &.{},
     outcome: Outcome,
+    /// Copy parked next to the generated file; with `blocked` null the outcome is `native`.
+    parked: ?Parked = null,
 
     pub fn fragmentPath(p: Plan) ?[]const u8 {
         return if (p.resolved.fragment) |f| f.path else null;
@@ -294,13 +318,106 @@ pub fn prepareResolved(s: *Session, name: Name, resolved: resolve.Resolved) !Pla
         .src_hash = plan.src_hash,
     });
     const natives = try s.nativeServices();
-    const decision = try native.decide(gpa, s.ctx.config, natives, u, try unitExecutable(s, u), generated.service_name);
+    const unit_exec = try unitExecutable(s, u);
+    const decision = try native.decide(gpa, s.ctx.config, natives, u, unit_exec, generated.service_name);
     plan.outcome = switch (decision) {
         .native => |n| .{ .native = n },
         .conflict => |n| .{ .conflict = n },
         .generate => .{ .generate = .{ .generated = generated } },
     };
+    if (plan.outcome == .generate) {
+        if (try findParked(s, name.full, generated, unit_exec)) |found| {
+            plan.parked = found.parked;
+            if (found.parked.blocked == null) plan.outcome = .{ .native = found.native };
+        }
+    }
     return plan;
+}
+
+/// True when `path` is the file a native scan reads the command of a service from.
+fn isCommandFile(scan: interface.NativeScan, path: []const u8) bool {
+    const parent = std.fs.path.dirname(path) orelse return false;
+    const dir = if (scan.entry_file) |entry| blk: {
+        if (!std.mem.eql(u8, std.fs.path.basename(path), entry)) return false;
+        break :blk std.fs.path.dirname(parent) orelse return false;
+    } else parent;
+    for (scan.dirs) |d| if (std.mem.eql(u8, std.mem.trimEnd(u8, d, "/"), dir)) return true;
+    return false;
+}
+
+/// Normalized executable of the file at `path` read as a native service; null when it carries a
+/// marker or names no command.
+fn fileExecutable(s: *Session, scan: interface.NativeScan, path: []const u8) !?[]const u8 {
+    const gpa = s.ctx.gpa;
+    const content = s.ctx.fs.readFileAlloc(gpa, path, index_pkg.hash.max_file_size) catch |e| switch (e) {
+        error.OutOfMemory => return e,
+        else => return null,
+    };
+    if (backend_pkg.native_scan.isOwned(content)) return null;
+    const words = (try scan.extractor(gpa, content)) orelse return null;
+    return backend_pkg.exec_norm.normalizedExecutable(s.ctx.fs.*, gpa, words);
+}
+
+const FoundParked = struct { parked: Parked, native: interface.NativeService };
+
+/// The copy a package manager parked next to the generated command file of `unit_name`, which
+/// still carries the marker of that unit. It can take the place of the file when it is the only
+/// copy, the generated file is intact and both run the executable `unit_exec`.
+fn findParked(s: *Session, unit_name: []const u8, generated: interface.Generated, unit_exec: ?[]const u8) !?FoundParked {
+    const managers = s.packageManagers();
+    if (managers.count() == 0) return null;
+    const gpa = s.ctx.gpa;
+    const fs = s.ctx.fs.*;
+    const scan = try s.nativeScan();
+    for (generated.files) |f| {
+        if (f.style != .comment or !isCommandFile(scan, f.path)) continue;
+        const copies = try parked_pkg.find(gpa, fs, managers, f.path);
+        if (copies.len == 0) continue;
+        const content = fs.readFileAlloc(gpa, f.path, index_pkg.hash.max_file_size) catch |e| switch (e) {
+            error.OutOfMemory => return e,
+            else => continue,
+        };
+        const ours = index_pkg.marker.parse(content) orelse continue;
+        if (!std.mem.eql(u8, ours.marker.unit, unit_name)) continue;
+        var found: FoundParked = .{
+            .parked = .{ .target = f.path, .copy = copies[0].path, .manager = copies[0].manager },
+            .native = .{
+                .name = generated.service_name,
+                .path = if (scan.entry_file != null) std.fs.path.dirname(f.path).? else f.path,
+                .exec = "",
+            },
+        };
+        if (copies.len > 1) {
+            found.parked.blocked = .several;
+        } else if (copies[0].unconfigured) {
+            found.parked.blocked = .unconfigured;
+        } else if (!ours.bodyIntact()) {
+            found.parked.blocked = .modified;
+        } else {
+            const exe = try fileExecutable(s, scan, copies[0].path);
+            if (exe != null and unit_exec != null and std.mem.eql(u8, exe.?, unit_exec.?)) {
+                found.native.exec = exe.?;
+            } else {
+                found.parked.blocked = .other_program;
+            }
+        }
+        return found;
+    }
+    return null;
+}
+
+/// Warns about a parked copy that stays where it is, saying how the user resolves it.
+pub fn reportParked(s: *Session, plan: *const Plan) void {
+    const p = plan.parked orelse return;
+    const blocked = p.blocked orelse return;
+    const name = plan.name.full;
+    const manager = @tagName(p.manager);
+    switch (blocked) {
+        .unconfigured => s.ctx.diag.warn("{s}: dpkg left {s} unconfigured next to the generated {s}; run 'systemctl revert {s}', then 'dpkg --configure -a'", .{ name, p.copy, p.target, name }),
+        .several => s.ctx.diag.warn("{s}: several package copies wait next to the generated {s}, among them {s}; keep one of them, then run 'systemctl daemon-reload'", .{ name, p.target, p.copy }),
+        .modified => s.ctx.diag.warn("{s}: {s} installed {s} next to the generated {s}, which was edited; run 'systemctl revert {s}' or {s}", .{ name, manager, p.copy, p.target, name, p.manager.mergeHint() }),
+        .other_program => s.ctx.diag.warn("{s}: {s} installed {s} next to the generated {s}, and it does not run the ExecStart= program of the unit; run 'systemctl revert {s}' or {s}", .{ name, manager, p.copy, p.target, name, p.manager.mergeHint() }),
+    }
 }
 
 /// True when the unit declares something `enable` can act on.
@@ -525,10 +642,7 @@ pub fn syncPlan(s: *Session, plan: *const Plan, verb: reconcile.plan.Verb, origi
             try syncGenerated(s, idx, plan, generated, verb, effectiveOrigin(idx, plan.name.full, origin), try directDeps(s, plan, closure));
             return generated.service_name;
         },
-        .native => |n| {
-            try adoptNative(s, plan, n, origin);
-            return n.name;
-        },
+        .native => |n| return adoptNative(s, plan, n, origin),
         else => unreachable,
     }
 }
@@ -539,7 +653,7 @@ fn syncMember(s: *Session, idx: *index_pkg.Index, m: *const Plan, verb: reconcil
             const generated = try regenerate(s, m, try closure.depsFor(s.ctx.gpa, m.name.full));
             try syncGenerated(s, idx, m, generated, verb, effectiveOrigin(idx, m.name.full, .dependency), try directDeps(s, m, closure));
         },
-        .native => |n| try adoptNative(s, m, n, .dependency),
+        .native => |n| _ = try adoptNative(s, m, n, .dependency),
         else => unreachable,
     }
 }
@@ -554,6 +668,7 @@ fn syncGenerated(
     deps: []const []const u8,
 ) !void {
     reportIssues(s, plan.unit.?);
+    reportParked(s, plan);
     var env = s.applyEnv(verb);
     _ = try reconcile.apply.syncUnit(&env, idx, s.ctx.gpa, .{
         .name = plan.name.full,
@@ -603,22 +718,130 @@ pub fn collectDependencies(s: *Session, idx: *index_pkg.Index, verb: reconcile.p
     }
 }
 
-/// Records that `plan` is served by a native service, removing generated files of the unit.
-pub fn adoptNative(s: *Session, plan: *const Plan, n: interface.NativeService, origin: index_pkg.Index.Origin) !void {
+/// True when `service` runs; asked of the init even in a dry run, as nothing changes.
+fn serviceActive(s: *Session, service: []const u8) bool {
+    if (s.ctx.offline) return false;
+    var env = s.env();
+    env.runner = s.deps.runner;
+    const st = s.deps.backend.status(env, service) catch return false;
+    return st.state == .active or st.state == .activating or st.state == .reloading;
+}
+
+/// The generated service that the native outcome of `plan` replaces: the index entry of the unit
+/// still holds generated files, under another service name or with a parked copy waiting to take
+/// the place of one.
+pub fn replacedService(s: *Session, plan: *const Plan) !?[]const u8 {
+    const n = switch (plan.outcome) {
+        .native => |n| n,
+        else => return null,
+    };
+    const idx = try s.index(.read);
+    const entry = idx.findUnit(plan.name.full) orelse return null;
+    if (entry.state == .native or entry.files.len == 0) return null;
+    const old = s.deps.backend.serviceOfFile(entry.files[0].path);
+    if (plan.parked == null and std.mem.eql(u8, old, n.name)) return null;
+    return old;
+}
+
+/// The service that runs the unit now: the generated one while a native one waits to replace it.
+pub fn currentService(s: *Session, plan: *const Plan) !?[]const u8 {
+    return (try replacedService(s, plan)) orelse plan.service();
+}
+
+/// Moves parked copies into the place of the generated files `paths`, which are gone by now: the
+/// copy of the command file, and the only copy of any other file.
+fn promoteParked(s: *Session, name: []const u8, p: Parked, paths: []const []const u8) !void {
+    const fs = s.ctx.fs.*;
+    for (paths) |path| {
+        const copy = if (std.mem.eql(u8, path, p.target)) p.copy else blk: {
+            const copies = try parked_pkg.find(s.ctx.gpa, fs, s.packageManagers(), path);
+            if (copies.len != 1 or copies[0].unconfigured) continue;
+            break :blk copies[0].path;
+        };
+        if (s.ctx.dry_run) {
+            try s.out().print("move {s} -> {s}\n", .{ copy, path });
+            continue;
+        }
+        if (fs.exists(path)) {
+            s.ctx.diag.warn("{s}: {s} is still in place, so {s} stays where it is", .{ name, path, copy });
+            continue;
+        }
+        try fs.rename(copy, path);
+    }
+}
+
+/// Removes the intact generated file at `path` that no index entry records.
+fn removeUnrecorded(s: *Session, path: []const u8) !void {
+    if (s.ctx.dry_run) return s.out().print("remove {s}\n", .{path});
+    s.ctx.fs.deleteFile(path) catch |e| switch (e) {
+        error.FileNotFound => {},
+        else => return e,
+    };
+}
+
+/// Records that `plan` is served by the native service `n` and returns the service to act on.
+/// A generated service it replaces is disabled and its files go (intact ones removed, modified
+/// ones saved as `.fssave`); a parked copy then takes the place of the generated file, and the
+/// native service is enabled when the generated one was. A replaced service that runs is kept,
+/// with its files, and stays the one to act on until it stops.
+pub fn adoptNative(s: *Session, plan: *const Plan, n: interface.NativeService, origin: index_pkg.Index.Origin) ![]const u8 {
+    const gpa = s.ctx.gpa;
     const idx = try s.index(.write);
-    const existing = idx.findUnit(plan.name.full);
-    if (existing != null and existing.?.state == .native) {
-        if (origin == .explicit and existing.?.origin == .dependency and !s.ctx.dry_run) {
-            existing.?.origin = .explicit;
+    const name = plan.name.full;
+    const existing: ?index_pkg.Index.Unit = if (idx.findUnit(name)) |e| e.* else null;
+    if (existing) |e| if (e.state == .native) {
+        if (origin == .explicit and e.origin == .dependency and !s.ctx.dry_run) {
+            idx.findUnit(name).?.origin = .explicit;
             s.markDirty();
         }
-        return;
+        return n.name;
+    };
+    const replaced = try replacedService(s, plan);
+    if (replaced) |old| if (!s.replaced_stopped and serviceActive(s, old)) {
+        s.ctx.diag.warn(
+            "{s}: native service '{s}' ({s}) replaces the generated '{s}', which runs now and is kept until 'systemctl restart {s}' or 'systemctl stop {s}'",
+            .{ name, n.name, n.path, old, name, name },
+        );
+        return old;
+    };
+    if (plan.parked) |p| {
+        s.ctx.diag.notice("{s}: {s} installed {s}; it takes the place of the generated {s}", .{ name, @tagName(p.manager), p.copy, p.target });
+    } else {
+        s.ctx.diag.notice("{s}: using native service '{s}' ({s}) instead of generating one", .{ name, n.name, n.path });
     }
-    s.ctx.diag.notice("{s}: using native service '{s}' ({s}) instead of generating one", .{ plan.name.full, n.name, n.path });
-    if (s.ctx.dry_run) return;
-    var env = s.applyEnv(.explicit);
-    if (existing != null) _ = try reconcile.apply.dropUnit(&env, idx, s.ctx.gpa, plan.name.full);
-    try idx.putUnit(s.ctx.gpa, .{
+    var enabled = false;
+    if (replaced) |old| if (!std.mem.eql(u8, old, n.name)) {
+        enabled = (s.deps.backend.isEnabled(s.env(), old) catch .disabled) == .enabled;
+        if (enabled) {
+            const changes = s.deps.backend.disable(s.env(), old, .{}) catch |e| blk: {
+                s.ctx.diag.warn("{s}: cannot disable {s}: {t}", .{ name, old, e });
+                break :blk &.{};
+            };
+            try s.printChanges(changes);
+        }
+    };
+    var paths: std.ArrayList([]const u8) = .empty;
+    if (existing) |e| {
+        for (e.files) |f| try paths.append(gpa, f.path);
+        var env = s.applyEnv(.explicit);
+        _ = try reconcile.apply.dropUnit(&env, idx, gpa, name);
+    }
+    if (plan.parked) |p| {
+        if (existing == null) {
+            try removeUnrecorded(s, p.target);
+            try paths.append(gpa, p.target);
+        }
+        try promoteParked(s, name, p, paths.items);
+    }
+    if (enabled) {
+        const changes = s.deps.backend.enable(s.env(), n.name, .{}) catch |e| blk: {
+            s.ctx.diag.warn("{s}: cannot enable {s}: {t}", .{ name, n.name, e });
+            break :blk &.{};
+        };
+        try s.printChanges(changes);
+    }
+    if (s.ctx.dry_run) return n.name;
+    try idx.putUnit(gpa, .{
         .name = plan.name.full,
         .scope = s.ctx.scope,
         .tier = plan.tier,
@@ -631,6 +854,7 @@ pub fn adoptNative(s: *Session, plan: *const Plan, n: interface.NativeService, o
         .generator_version = backend_pkg.interface.version,
     });
     s.markDirty();
+    return n.name;
 }
 
 pub const Fast = union(enum) {
@@ -643,8 +867,9 @@ pub const Fast = union(enum) {
 };
 
 /// Stat fast path of §7.3 for a managed entry whose unit resolved to `resolved`. The sources are
-/// hashed only when their fingerprint differs. An entry whose dependency changed in this run, or
-/// left the index, goes through the full pipeline.
+/// hashed only when their fingerprint differs. An entry whose dependency changed in this run or
+/// left the index, or with a package copy parked next to a generated file, goes through the full
+/// pipeline.
 pub fn fastCheck(s: *Session, entry: index_pkg.Index.Unit, resolved: resolve.Resolved) !Fast {
     if (entry.state != .managed or resolved.state != .found or entry.files.len == 0) return .full;
     _ = try s.nativeServices();
@@ -653,9 +878,11 @@ pub fn fastCheck(s: *Session, entry: index_pkg.Index.Unit, resolved: resolve.Res
     const idx = try s.index(.read);
     for (entry.deps) |d| if (s.changed.contains(d) or idx.findUnit(d) == null) return .full;
     const fs = s.ctx.fs.*;
+    const managers = s.packageManagers();
     for (entry.files) |f| {
         const fp = index_pkg.hash.fileFingerprint(fs, f.path);
         if (fp == 0 or fp != f.stat) return .full;
+        if ((try parked_pkg.find(s.ctx.gpa, fs, managers, f.path)).len > 0) return .full;
     }
     const stats = try s.ctx.gpa.alloc(u64, entry.executables.len);
     for (entry.executables, stats) |e, *st| {

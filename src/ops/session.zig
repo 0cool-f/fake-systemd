@@ -71,6 +71,12 @@ spec_env: ?unit.specifier.Env = null,
 /// Accounts of the root in use, read on first use.
 accounts: ?*const unit.specifier.Accounts = null,
 timer_adapter: ?TimerAdapter = null,
+/// Package managers in use on the root, detected on first use.
+package_managers: ?backend_pkg.parked.Managers = null,
+/// The generated service that a native one replaces was stopped by this command.
+replaced_stopped: bool = false,
+/// Where native services live, read from the backend on first use.
+scan_spec: ?backend_pkg.interface.NativeScan = null,
 
 pub fn init(ctx: *Context, deps: Deps, req: cli.systemctl.Request) !Session {
     return .{
@@ -257,10 +263,26 @@ fn finishFailed(s: *Session, e: anyerror) bool {
     return false;
 }
 
+/// Where the backend keeps its native services, asked once per invocation.
+pub fn nativeScan(s: *Session) !backend_pkg.interface.NativeScan {
+    if (s.scan_spec) |spec| return spec;
+    const spec = try s.deps.backend.nativeScan(.{ .ctx = s.ctx, .runner = s.deps.runner, .online = !s.ctx.offline });
+    s.scan_spec = spec;
+    return spec;
+}
+
+/// Package managers whose database exists on the root, detected once per invocation.
+pub fn packageManagers(s: *Session) backend_pkg.parked.Managers {
+    if (s.package_managers) |m| return m;
+    const m = backend_pkg.parked.detect(s.ctx.fs.*);
+    s.package_managers = m;
+    return m;
+}
+
 pub fn nativeServices(s: *Session) ![]const backend_pkg.interface.NativeService {
     if (s.natives) |n| return n;
     const idx = try s.index(.read);
-    const scan = try s.deps.backend.nativeScan(.{ .ctx = s.ctx, .runner = s.deps.runner, .online = !s.ctx.offline });
+    const scan = try s.nativeScan();
     const result = try backend_pkg.native_scan.scanCached(s.ctx.gpa, s.ctx.fs.*, scan, idx.natives.items, idx.native_dirs.items);
     s.natives = result.services;
     s.native_entries = result.entries;

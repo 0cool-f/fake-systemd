@@ -134,7 +134,9 @@ fn syncEntryInner(s: *Session, idx: *Index, entry: Index.Unit) !bool {
         } else try drop(s, idx, entry.name),
         .masked, .timer, .template, .no_backend => {},
         .conflict => |n| s.ctx.diag.warn("{s}: the name is taken by native service '{s}'", .{ entry.name, n.name }),
-        .native => |n| if (entry.state != .native) try pipeline.adoptNative(s, &plan, n, entry.origin),
+        .native => |n| if (entry.state != .native) {
+            _ = try pipeline.adoptNative(s, &plan, n, entry.origin);
+        },
         .generate => {
             if (entry.state == .native) {
                 if (!s.ctx.dry_run) {

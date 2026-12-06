@@ -43,6 +43,7 @@ fn verifyOne(s: *Session, name: Name) !bool {
     const plan = try pipeline.prepare(s, name);
     if (plan.fragmentPath()) |path| try w.print("{s} ({s})\n", .{ name.full, path }) else try w.print("{s}\n", .{name.full});
     var ok = try writeOutcome(s, w, plan);
+    if (plan.parked) |p| try writeParked(w, p);
     const u = plan.unit orelse return ok;
     for (u.issues) |issue| {
         try writeIssue(w, u, issue);
@@ -78,6 +79,18 @@ fn writeOutcome(s: *Session, w: *Io.Writer, plan: pipeline.Plan) !bool {
         .not_found, .conflict => false,
         else => true,
     };
+}
+
+fn writeParked(w: *Io.Writer, p: pipeline.Parked) !void {
+    const blocked = p.blocked orelse
+        return w.print("  the package copy {s} takes the place of the generated {s}\n", .{ p.copy, p.target });
+    const why = switch (blocked) {
+        .modified => "the generated file was edited",
+        .several => "there is more than one copy",
+        .unconfigured => "dpkg has not configured the package",
+        .other_program => "it does not run the ExecStart= program",
+    };
+    try w.print("  the package copy {s} stays next to the generated {s}: {s}\n", .{ p.copy, p.target, why });
 }
 
 fn runsExecutor(files: anytype, name: []const u8) bool {

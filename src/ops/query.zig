@@ -33,7 +33,7 @@ fn prepareQuiet(s: *Session, name: Name) !?pipeline.Plan {
 fn activeStatus(s: *Session, plan: pipeline.Plan) backend_pkg.interface.Status {
     if (plan.outcome == .timer) return .{ .state = timers.activeState(s, plan.name) };
     if (s.ctx.offline) return .{ .state = .inactive };
-    const service = plan.service() orelse return .{ .state = .inactive };
+    const service = (pipeline.currentService(s, &plan) catch null) orelse return .{ .state = .inactive };
     return s.deps.backend.status(s.env(), service) catch .{ .state = .inactive };
 }
 
@@ -50,7 +50,10 @@ fn enabledState(s: *Session, plan: pipeline.Plan) output.EnabledState {
         },
         .template, .no_backend => return if (installable) .disabled else .static,
         .conflict => return .disabled,
-        .native => |n| return s.deps.backend.isEnabled(s.env(), n.name) catch .disabled,
+        .native => |n| {
+            const service = (pipeline.replacedService(s, &plan) catch null) orelse n.name;
+            return s.deps.backend.isEnabled(s.env(), service) catch .disabled;
+        },
         .generate => |g| {
             if (!installable) return .static;
             if (plan.class) |c| if (c.kind == .timer_service) return .static;

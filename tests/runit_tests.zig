@@ -1050,3 +1050,21 @@ test "start of a forking unit without a pid file is not waited for" {
     try testing.expectEqual(@as(u8, 0), t.run(&.{ "start", "nopid" }));
     try testing.expect(t.rec.callIs(t.rec.calls.items.len - 1, &.{ "sv", "-w", "1", "start", "nopid" }));
 }
+
+test "the run script xbps parks next to a generated one takes its place and the other generated files go" {
+    var f: Fixture = .{};
+    try f.init();
+    defer f.deinit();
+    const t = &f.t;
+    try t.write("/var/db/xbps/pkgdb-0.38.plist", "", 0o644);
+    try testing.expectEqual(@as(u8, 0), t.run(&.{ "enable", "foo" }));
+    const run = "#!/bin/sh\nexec /usr/bin/foo --run\n";
+    try t.write("/etc/sv/foo/run.new-1.0_1", run, 0o755);
+    try testing.expectEqual(@as(u8, 0), t.run(&.{"daemon-reload"}));
+    try h.expectContains(t.stderr(), "foo.service: xbps installed /etc/sv/foo/run.new-1.0_1; it takes the place of the generated /etc/sv/foo/run");
+    try testing.expectEqualStrings(run, try t.read("/etc/sv/foo/run"));
+    try testing.expect(!t.exists("/etc/sv/foo/run.new-1.0_1"));
+    try testing.expect(!t.exists("/etc/sv/foo/finish"));
+    try testing.expect(!t.exists("/etc/sv/foo/log/run"));
+    try testing.expectEqualStrings("/etc/sv/foo", try f.link("foo"));
+}
