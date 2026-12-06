@@ -500,10 +500,10 @@ on Debian and 3 on Red Hat. The scripts have the actions `start`, `stop`, `resta
 `reload`, `force-reload` and `status`, and answer `status` with the exit statuses of the LSB (0 running,
 1 dead with a pid file, 3 not running). Verified with sysvinit as PID 1 on Devuan 5 (sysvinit 3.06,
 insserv 1.24.0, dpkg 1.21.23) and Debian 13 (sysvinit 3.14, insserv 1.26.0, dpkg 1.22.22). The Red Hat
-family is verified on Rocky Linux 10 (chkconfig 1.30, initscripts 10.26) and 9 (chkconfig 1.24,
-initscripts 10.11.8), which boot systemd: no sysvinit runs there, so the tests stand in a process
-named `init` and the control socket for it. The `/etc/rc.d/rc` of a sysvinit system (CentOS 6,
-initscripts 9.03.61) was read for the lock files, not run.
+family is verified with SysVinit 2.86 as PID 1 on CentOS 5.11 (chkconfig 1.3.30, initscripts 8.45.45),
+the last release of the family that boots it, and on Rocky Linux 10 (chkconfig 1.30, initscripts 10.26)
+and 9 (chkconfig 1.24, initscripts 10.11.8), which boot systemd: there the tests stand in a process
+named `init` and the control socket for it.
 
 - Every service runs under the executor, which logs, records how the main process ended in
   `/run/fake-systemd/<unit>.exit`, and turns SIGTERM into the stop, so `ExecStop=` runs whenever the
@@ -857,7 +857,7 @@ tests/e2e/dinit/run.sh                                                       # r
 tests/e2e/runit/run.sh                                                       # real runsvdir in a Void container
 tests/e2e/s6/run.sh                                                          # real s6-svscan and s6-rc in Artix and Alpine containers
 tests/e2e/openrc/run.sh                                                      # real OpenRC in Alpine and Devuan containers
-tests/e2e/sysvinit/run.sh                                                    # real sysvinit as PID 1 in Devuan and Debian, chkconfig in Rocky containers
+tests/e2e/sysvinit/run.sh                                                    # real sysvinit as PID 1 in Devuan, Debian and CentOS 5, chkconfig in Rocky containers
 tests/e2e/66/run.sh                                                          # real 66 as PID 1 (66 boot -c) in an Alpine container
 tests/e2e/busybox/run.sh                                                     # real BusyBox init, runsvdir and sv as PID 1 in an Alpine container
 tests/e2e/bsdrc/run.sh                                                       # real sysvinit with the boot scripts of Slackware as PID 1 in a container
@@ -866,6 +866,7 @@ tests/e2e/finit/run.sh                                                       # r
 tests/e2e/shepherd/run.sh                                                    # real shepherd daemon in a Debian container
 tests/e2e/nosh/run.sh                                                        # real nosh converter and service manager in a Debian container
 tests/e2e/packages/run.sh                                                    # apk, dpkg, xbps, pacman and portage packages installed over generated services
+tests/e2e/cron/run.sh                                                        # real BusyBox crond, dcron and fcron on OpenRC, and Debian cron, running timer jobs
 ```
 
 ## License
