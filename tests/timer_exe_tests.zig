@@ -186,6 +186,9 @@ test "the runner fires a calendar timer repeatedly and stops on SIGTERM" {
     try f.init();
     defer f.deinit();
     try f.job("tick", "Type=oneshot\nExecStart=/bin/echo tick-ran", "OnCalendar=*:*:0/2", "builtin");
+    // The runner writes to the stderr of the test, which the build shows under "failed command"
+    // even when the test passes: the notice of a job that waits for the index lock is kept out.
+    try f.env.put("FAKE_SYSTEMD_LOG_LEVEL", "warning");
     var child = try std.process.spawn(testing.io, .{ .argv = try f.argv(&.{"--timers"}), .environ_map = &f.env });
     errdefer child.kill(testing.io);
     // Polls instead of sleeping a fixed time: on a loaded machine a job can wait for the index lock.
