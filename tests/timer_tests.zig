@@ -208,7 +208,7 @@ const Capture = struct {
         const copy = try a.alloc([]const u8, argv.len);
         for (argv, copy) |w, *d| d.* = try a.dupe(u8, w);
         try c.calls.append(a, copy);
-        if (std.mem.eql(u8, argv[0], "fcrontab")) c.staged = try c.t.read(argv[1]);
+        if (std.mem.eql(u8, argv[0], "fcrontab")) c.staged = try c.t.read(argv[argv.len - 1]);
         return .{ .code = 0 };
     }
 };
@@ -226,7 +226,11 @@ test "fcron takes persistent timers through fcrontab with the bootrun option" {
     t.runner_override = cap.runner();
     try t.expectRun(0, &.{ "enable", "daily.timer" });
     try indexHas(&t, "timer\tdaily.timer\tcron:fcron\t");
-    try testing.expectEqualStrings("fcrontab", cap.calls.items[0][0]);
+    const argv = cap.calls.items[0];
+    try testing.expectEqual(@as(usize, 4), argv.len);
+    try testing.expectEqualStrings("fcrontab", argv[0]);
+    try testing.expectEqualStrings("-u", argv[1]);
+    try testing.expectEqualStrings("root", argv[2]);
     try testing.expectEqualStrings(
         "# mine\n@ 1h echo hi\n# BEGIN fake-systemd\n# daily.timer\n&bootrun 0 0 * * * /usr/bin/fake-systemd --run-job daily.service --timer daily.timer\n# END fake-systemd\n",
         cap.staged,
@@ -478,7 +482,7 @@ test "the fcron table is staged under a name of its own" {
     var cap: Capture = .{ .t = &t };
     t.runner_override = cap.runner();
     try t.expectRun(0, &.{ "enable", "daily.timer" });
-    const staging = cap.calls.items[0][1];
+    const staging = cap.calls.items[0][3];
     try testing.expect(std.mem.startsWith(u8, staging, "/var/lib/fake-systemd/fcrontab.new."));
     try testing.expect(!t.exists(staging));
 }

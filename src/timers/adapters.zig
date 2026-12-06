@@ -342,7 +342,8 @@ fn syncFcron(t: Target, placed: []const Placed) !void {
     try t.ctx.fs.makePath(std.fs.path.dirname(staging).?);
     try t.ctx.fs.writeFileAtomic(staging, content, 0o600);
     defer t.ctx.fs.deleteFile(staging) catch |e| t.ctx.diag.warn("cannot remove {s}: {t}", .{ staging, e });
-    const res = try t.runner.run(gpa, &.{ "fcrontab", staging, "-u", "root" }, .quiet);
+    // Options before the file: the getopt of musl stops at the first operand.
+    const res = try t.runner.run(gpa, &.{ "fcrontab", "-u", "root", staging }, .quiet);
     if (res.code != 0) return error.CommandFailed;
 }
 
