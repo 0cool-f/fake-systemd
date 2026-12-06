@@ -185,7 +185,8 @@ of the same name from another path (`/usr/bin/foo` for a unit that runs `/usr/lo
 not used, since the name does not show it is the same program: a warning names it and suggests
 `[Aliases]`, and `fake-systemd --verify` reports it; this holds as well when the program of the unit
 is missing, and an `[Aliases]` entry then serves the unit with the native service. A native service
-that names its program without a path is matched through the standard `PATH`. Units that cannot be
+that names its program without a path is matched through the standard `PATH` when its name matches
+too; that program alone does not choose it. Units that cannot be
 translated are reported as `unsupported` in `list-unit-files`.
 
 ### Native packages installed later

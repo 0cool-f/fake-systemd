@@ -56,6 +56,7 @@ fn execMatches(n: NativeService, u: model.Unit, unit_exec: ?[]const u8) bool {
 
 fn findByExec(natives: []const NativeService, u: model.Unit, unit_exec: ?[]const u8, skip: ?NativeService) ?NativeService {
     for (natives) |n| {
+        if (n.bare) continue;
         if (skip) |s| if (std.mem.eql(u8, s.name, n.name)) continue;
         if (execMatches(n, u, unit_exec)) return n;
     }
@@ -153,6 +154,21 @@ test "no name candidate: executable decides" {
     try testing.expectEqualStrings("other", hit.native.name);
     const miss = try run("unrelated.service", "/usr/bin/zzz", "unrelated");
     try testing.expect(miss == .generate);
+}
+
+test "a program named without a path confirms a name but does not choose a service alone" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const natives = [_]NativeService{
+        .{ .name = "lockfiles", .path = "/etc/sv/lockfiles", .exec = "/usr/bin/true", .bare = true },
+        .{ .name = "docker", .path = "/etc/sv/docker", .exec = "/usr/bin/dockerd", .bare = true },
+    };
+    const lone = try testUnit("e2e-true.service", &.{});
+    defer testing.allocator.free(lone.name.full);
+    try testing.expect(try decide(arena.allocator(), .{}, &natives, lone, "/usr/bin/true", "e2e-true") == .generate);
+    const named = try testUnit("docker.service", &.{});
+    defer testing.allocator.free(named.name.full);
+    try testing.expectEqualStrings("docker", (try decide(arena.allocator(), .{}, &natives, named, "/usr/bin/dockerd", "docker")).native.name);
 }
 
 test "case-insensitive candidates are tried last" {

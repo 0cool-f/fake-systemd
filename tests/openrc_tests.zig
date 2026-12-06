@@ -1258,6 +1258,14 @@ test "a native service that runs a bare program name is matched through the PATH
     try testing.expectEqual(@as(u8, 0), t.run(&.{ "enable", "bar" }));
     try h.expectNotContains(t.stderr(), "conflict");
     try f.expectCalled(&.{ "rc-update", "add", "bar", "default" });
+
+    // A bare name confirms a service found by name; alone it does not choose one.
+    try t.write("/usr/bin/true", "", 0o755);
+    try t.write(init_d ++ "/lockfiles", "#!/sbin/openrc-run\ncommand=true\n", 0o755);
+    try t.write("/usr/lib/systemd/system/e2e-true.service", "[Service]\nExecStart=/usr/bin/true\n[Install]\nWantedBy=multi-user.target\n", 0o644);
+    try testing.expectEqual(@as(u8, 0), t.run(&.{ "enable", "e2e-true" }));
+    try h.expectNotContains(t.stderr(), "lockfiles");
+    try testing.expect(t.exists(init_d ++ "/e2e-true"));
 }
 
 test "a unit whose program is missing names the native service that runs one of its name" {

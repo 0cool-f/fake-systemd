@@ -206,6 +206,18 @@ fn specifierEnv(s: *Session) !unit.specifier.Env {
     return e;
 }
 
+/// The native services, with a program named without a path resolved through the standard `PATH`
+/// and marked as such (§6.3).
+fn comparableNatives(s: *Session) ![]const interface.NativeService {
+    const out = try s.ctx.gpa.dupe(interface.NativeService, try s.nativeServices());
+    for (out) |*n| {
+        if (!backend_pkg.exec_norm.isBare(n.exec)) continue;
+        n.bare = true;
+        if (try backend_pkg.exec_norm.resolveBare(s.ctx.fs.*, s.ctx.gpa, n.exec)) |path| n.exec = path;
+    }
+    return out;
+}
+
 /// First `ExecStart=` executable, made absolute and normalized.
 fn unitExecutable(s: *Session, u: model.Unit) !?[]const u8 {
     if (u.exec_start.len == 0) return null;
@@ -293,7 +305,7 @@ pub fn prepareResolved(s: *Session, name: Name, resolved: resolve.Resolved) !Pla
         plan.outcome = .unsupported;
         // The program of the unit is missing where a native service may run it from another path.
         if (class.rule == .missing_executable and s.deps.backend.caps().translates) {
-            const natives = try s.nativeServices();
+            const natives = try comparableNatives(s);
             if (native.aliased(s.ctx.config, natives, u)) |n| {
                 plan.outcome = .{ .native = n };
             } else if (try unitExecutable(s, u)) |unit_exec| {
@@ -331,7 +343,7 @@ pub fn prepareResolved(s: *Session, name: Name, resolved: resolve.Resolved) !Pla
         .source = resolved.fragment.?.path,
         .src_hash = plan.src_hash,
     });
-    const natives = try s.nativeServices();
+    const natives = try comparableNatives(s);
     const unit_exec = try unitExecutable(s, u);
     const decision = try native.decide(gpa, s.ctx.config, natives, u, unit_exec, generated.service_name);
     plan.outcome = switch (decision) {

@@ -35,6 +35,9 @@ pub const NativeService = struct {
     path: []const u8,
     /// Executable extracted from the service and normalized (§6.3).
     exec: []const u8,
+    /// The service names its program without a path and `exec` is where the `PATH` finds it: it
+    /// confirms a service found by name, but does not choose one by its program alone.
+    bare: bool = false,
 };
 
 /// Returns the command words of the service defined by `content`, or null when it has none.
