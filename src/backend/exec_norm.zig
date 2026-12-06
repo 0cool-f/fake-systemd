@@ -172,10 +172,26 @@ fn stripShellString(gpa: Allocator, cmd: []const u8, depth: usize) Allocator.Err
     return strip(gpa, inner, depth + 1);
 }
 
+/// Directories a bare command name is looked up in: the `PATH` init scripts and systemd run with.
+const search_dirs = [_][]const u8{ "/usr/local/sbin", "/usr/local/bin", "/usr/sbin", "/usr/bin", "/sbin", "/bin" };
+
+/// The first file named `name` in `search_dirs`, or null.
+fn lookupBare(fs: Fs, gpa: Allocator, name: []const u8) Allocator.Error!?[]const u8 {
+    for (search_dirs) |dir| {
+        const path = try std.fs.path.join(gpa, &.{ dir, name });
+        const st = fs.stat(path) catch continue;
+        if (st.kind == .file) return path;
+    }
+    return null;
+}
+
 /// Resolves symlinks inside the filesystem root so `/bin/foo` and `/usr/bin/foo` coincide on
-/// merged-`/usr` systems. A link to `busybox` is an applet, which the name identifies: only its
-/// directory is resolved. Relative or unresolvable paths are returned unchanged.
-pub fn normalizePath(fs: Fs, gpa: Allocator, path: []const u8) Allocator.Error![]const u8 {
+/// merged-`/usr` systems; a bare name is first looked up in `search_dirs`. A link to `busybox` is
+/// an applet, which the name identifies: only its directory is resolved. Relative or unresolvable
+/// paths are returned unchanged.
+pub fn normalizePath(fs: Fs, gpa: Allocator, raw: []const u8) Allocator.Error![]const u8 {
+    const bare = raw.len > 0 and std.mem.findScalar(u8, raw, '/') == null;
+    const path = if (bare) (try lookupBare(fs, gpa, raw)) orelse return raw else raw;
     if (path.len == 0 or path[0] != '/') return path;
     const real = fs.realpath(gpa, path) catch |e| switch (e) {
         error.OutOfMemory => return error.OutOfMemory,
@@ -274,6 +290,20 @@ test "normalizePath resolves symlinks inside the root" {
     try testing.expectEqualStrings("/usr/bin/foo", try normalizePath(fs, arena.allocator(), "/bin/foo"));
     try testing.expectEqualStrings("/nope/x", try normalizePath(fs, arena.allocator(), "/nope/x"));
     try testing.expectEqualStrings("rel", try normalizePath(fs, arena.allocator(), "rel"));
+    try testing.expectEqualStrings("/usr/bin/foo", try normalizePath(fs, arena.allocator(), "foo"));
+    try testing.expectEqualStrings("sub/foo", try normalizePath(fs, arena.allocator(), "sub/foo"));
+}
+
+test "a bare name in a runit script is the program the PATH finds" {
+    var tmp = testing.tmpDir(.{ .iterate = true });
+    defer tmp.cleanup();
+    const fs: Fs = .initDir(testing.io, tmp.dir);
+    try fs.makePath("/usr/bin");
+    try fs.writeFileAtomic("/usr/bin/dockerd", "x", 0o755);
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const words = [_][]const u8{ "exec", "chpst", "-o", "1048576", "-p", "1048576", "dockerd", "$OPTS" };
+    try testing.expectEqualStrings("/usr/bin/dockerd", (try normalizedExecutable(fs, arena.allocator(), &words)).?);
 }
 
 test "applets of busybox keep their name while their directory is resolved" {
