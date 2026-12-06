@@ -158,6 +158,26 @@ test "list-units shows translated units" {
     try testing.expectEqualStrings("", t.stdout());
 }
 
+test "list-units shows installed units that a native service runs, though never used" {
+    var t: h.Harness = undefined;
+    try setup(&t);
+    defer t.deinit();
+    try t.addUnit("/usr/lib/systemd/system", "docker.service", "/usr/bin/dockerd", "WantedBy=multi-user.target");
+    try t.addNative("docker", "/usr/bin/dockerd");
+    try t.addUnit("/usr/lib/systemd/system", "sshd.service", "/usr/sbin/sshd", "WantedBy=multi-user.target");
+    try t.addNative("sshd", "/usr/sbin/sshd");
+    try t.addUnit("/usr/lib/systemd/system", "tmpl@.service", "/usr/sbin/sshd", null);
+    try t.fake.setService("docker", .{ .state = .active });
+    try testing.expectEqual(@as(u8, 0), t.run(&.{ "list-units", "--no-legend", "--plain" }));
+    try testing.expectEqualStrings("docker.service loaded active running Unit docker.service\n", t.stdout());
+    try testing.expectEqual(@as(u8, 0), t.run(&.{ "list-units", "--no-legend", "--plain", "--all" }));
+    try testing.expectEqualStrings(
+        "docker.service loaded active   running Unit docker.service\nsshd.service   loaded inactive dead    Unit sshd.service\n",
+        t.stdout(),
+    );
+    try testing.expectEqualStrings("", t.stderr());
+}
+
 test "list-timers prints the empty table" {
     var t: h.Harness = undefined;
     try setup(&t);

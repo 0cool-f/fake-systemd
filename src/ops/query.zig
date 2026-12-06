@@ -322,27 +322,50 @@ pub fn listUnitFiles(s: *Session) !u8 {
     return output.listUnitFilesExit(rows.items.len);
 }
 
+fn appendUnitRow(s: *Session, rows: *std.ArrayList(output.UnitRow), plan: pipeline.Plan) !void {
+    const gpa = s.ctx.gpa;
+    const o = s.req.options;
+    if (plan.service() == null) return;
+    const st = activeStatus(s, plan);
+    if (!o.all and st.state != .active) return;
+    if (!matchesFilter(o.states, st.state.text())) return;
+    const full = plan.name.full;
+    try rows.append(gpa, .{
+        .unit = full,
+        .load = "loaded",
+        .active = st.state.text(),
+        .sub = subState(st.state),
+        .description = if (plan.unit) |u| try output.sanitize(gpa, u.description orelse full, false) else full,
+        .failed = st.state == .failed,
+    });
+}
+
+/// Lists the units of the index and the installed services that a native service runs.
 pub fn listUnits(s: *Session) !u8 {
     const gpa = s.ctx.gpa;
     const o = s.req.options;
     const idx = try s.index(.read);
     var rows: std.ArrayList(output.UnitRow) = .empty;
+    var seen: std.StringHashMapUnmanaged(void) = .empty;
     for (idx.units.items) |entry| {
         const name = unit.name.parse(gpa, entry.name) catch continue;
         if (!matchesFilter(o.types, name.kind.suffix())) continue;
+        try seen.put(gpa, name.full, {});
         const plan = (try prepareQuiet(s, name)) orelse continue;
-        if (plan.service() == null) continue;
-        const st = activeStatus(s, plan);
-        if (!o.all and st.state != .active) continue;
-        if (!matchesFilter(o.states, st.state.text())) continue;
-        try rows.append(gpa, .{
-            .unit = entry.name,
-            .load = "loaded",
-            .active = st.state.text(),
-            .sub = subState(st.state),
-            .description = if (plan.unit) |u| try output.sanitize(gpa, u.description orelse entry.name, false) else entry.name,
-            .failed = st.state == .failed,
-        });
+        try appendUnitRow(s, &rows, plan);
+    }
+    if (matchesFilter(o.types, "service") and !s.ctx.offline) {
+        for (try unit.resolve.list(gpa, s.ctx.fs.*, s.resolveOptions())) |l| {
+            if (l.masked or seen.contains(l.name)) continue;
+            const name = unit.name.parse(gpa, l.name) catch continue;
+            if (name.kind != .service or name.isTemplate()) continue;
+            // Unit files that cannot be loaded are reported by verbs that name them, not here.
+            const plan = pipeline.prepare(s, name) catch |e| switch (e) {
+                error.OutOfMemory => return e,
+                else => continue,
+            };
+            if (plan.outcome == .native) try appendUnitRow(s, &rows, plan);
+        }
     }
     std.mem.sort(output.UnitRow, rows.items, {}, struct {
         fn lessThan(_: void, a: output.UnitRow, b: output.UnitRow) bool {
