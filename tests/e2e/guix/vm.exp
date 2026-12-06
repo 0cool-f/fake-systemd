@@ -1,0 +1,60 @@
+#!/usr/bin/expect -f
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Boots Guix System on the serial console from a throwaway overlay, logs in as root, mounts the shares
+# of run.sh and runs the Shepherd suite, then powers the VM off. Exits with the status of the suite.
+# Usage: vm.exp IMAGE BOOTDIR   (BOOTDIR holds bzImage, initrd and cmdline from extract.sh; shares are in /share)
+
+set image [lindex $argv 0]
+set boot [lindex $argv 1]
+set cmdline [string trim [exec cat $boot/cmdline]]
+
+set virtfs {}
+foreach {tag ro} {bin on e2e on lib on golden on out off} {
+    lappend virtfs -virtfs local,path=/share/$tag,mount_tag=$tag,security_model=none,readonly=$ro
+}
+
+set timeout 300
+spawn qemu-system-x86_64 -enable-kvm -cpu host -m 2048 -smp 2 -snapshot \
+    -drive file=$image,if=virtio,format=qcow2 \
+    -kernel $boot/bzImage -initrd $boot/initrd -append "$cmdline console=ttyS0" \
+    -nographic -nic user,model=virtio-net-pci {*}$virtfs
+
+proc fail {msg} {
+    puts "\nguix: $msg"
+    exit 1
+}
+
+expect {
+    "login: " {}
+    timeout { fail "no login prompt" }
+    eof { fail "the VM ended before the login prompt" }
+}
+send "root\r"
+expect {
+    "# " {}
+    timeout { fail "no shell after the login" }
+}
+
+# The shell prints the markers computed, so the echo of the typed line does not match them.
+send "for t in bin:/opt/fake-systemd e2e:/e2e lib:/e2e-lib golden:/golden out:/out; do mkdir -p \${t#*:} && mount -t 9p -o trans=virtio,version=9p2000.L \${t%%:*} \${t#*:} || echo E2E-\$((1))-MOUNT-FAILED; done; echo E2E-\$((2))-MOUNTED\r"
+expect {
+    "E2E-1-MOUNT-FAILED" { fail "cannot mount the shares" }
+    "E2E-2-MOUNTED" {}
+    timeout { fail "the mounts did not finish" }
+}
+
+set timeout 1800
+send "sh /e2e/inside.sh guix; echo E2E-RC-\$((\$?))-END\r"
+expect {
+    -re {E2E-RC-([0-9]+)-END} { set rc $expect_out(1,string) }
+    timeout { fail "the suite did not finish" }
+    eof { fail "the VM ended during the suite" }
+}
+
+set timeout 180
+send "halt\r"
+expect {
+    eof {}
+    timeout { fail "the VM did not power off" }
+}
+exit $rc

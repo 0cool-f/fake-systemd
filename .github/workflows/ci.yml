@@ -90,7 +90,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [dinit, runit, openrc, s6, sysvinit, "66", busybox, bsdrc, procd, finit, shepherd, nosh, packages, cron]
+        suite: [dinit, runit, openrc, s6, sysvinit, "66", busybox, bsdrc, procd, finit, shepherd, guix, nosh, packages, cron]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -113,6 +113,18 @@ jobs:
       - name: Fetch the nosh packages
         if: matrix.suite == 'nosh'
         run: tests/e2e/nosh/fetch-debs.sh
+      - name: Let the runner user open /dev/kvm
+        if: matrix.suite == 'guix'
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Cache the Guix System image
+        if: matrix.suite == 'guix'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/guix-image
+          key: guix-image-${{ hashFiles('tests/e2e/guix/image.sha256', 'tests/e2e/guix/extract.sh') }}
       - name: Restore the suite images
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -122,4 +134,5 @@ jobs:
       - name: Run the ${{ matrix.suite }} end-to-end test
         env:
           IMAGE_CACHE_DIR: ${{ runner.temp }}/image-cache/suite
+          GUIX_IMAGE_DIR: ${{ runner.temp }}/guix-image
         run: tests/e2e/${{ matrix.suite }}/run.sh

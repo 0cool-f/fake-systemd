@@ -1,8 +1,9 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Runs inside a container started by run.sh: inside.sh online|offline
+# Runs inside a container started by run.sh, or a Guix System VM started by tests/e2e/guix/run.sh: inside.sh online|offline|guix
 # `online` starts a shepherd daemon first, `offline` runs where none does, as in a chroot or a container build.
-export PATH=/usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin
+# `guix` runs where shepherd is PID 1 of Guix System, whose services come from the operating-system declaration.
+export PATH=/usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin:/run/current-system/profile/bin:/run/current-system/profile/sbin
 mode=$1
 passed=0
 failed=0
@@ -72,7 +73,13 @@ mv -f /usr/bin/.fake-systemd.new /usr/bin/fake-systemd
 ln -sf fake-systemd /usr/bin/systemctl
 ln -sf fake-systemd /usr/bin/journalctl
 mkdir -p /usr/lib/systemd/system /usr/local/bin
-echo "# $(dpkg-query -W -f='${Package} ${Version} ' shepherd util-linux)"
+if [ "$mode" = guix ]; then
+    # Guix System has only /bin/sh, and the units of this suite name their commands in /bin.
+    for c in sleep touch true false echo; do ln -sf /run/current-system/profile/bin/$c /bin/$c; done
+    echo "# $(sed -n 's/^PRETTY_NAME=//p' /etc/os-release) $(uname -r)"
+else
+    echo "# $(dpkg-query -W -f='${Package} ${Version} ' shepherd util-linux)"
+fi
 
 # unit NAME BODY  (a service unit wanted by multi-user.target)
 unit() { printf '[Unit]\nDescription=%s\n[Service]\n%s\n[Install]\nWantedBy=multi-user.target\n' "$1" "$2" >"/usr/lib/systemd/system/$1.service"; }
@@ -136,14 +143,26 @@ shepherd_up() {
     done
     return 1
 }
-check "shepherd starts as a daemon" shepherd_up
+if [ "$mode" = guix ]; then
+    check "shepherd is PID 1" sh -c 'herd status root >/dev/null && [ "$(cat /proc/1/comm)" = shepherd ]'
+else
+    check "shepherd starts as a daemon" shepherd_up
+fi
 expect "the backend is shepherd" 0 "shepherd" systemctl --version
 
 # --- Lifecycle -----------------------------------------------------------------------------------
 unit e2e-sleeper 'ExecStart=/bin/sleep 1000'
-expect "enable succeeds" 0 "" systemctl enable e2e-sleeper
-check "the configuration loads init.d, as it did not exist before" grep -q 'init.d' /etc/shepherd.scm
-expect "is-enabled answers enabled" 0 "enabled" systemctl is-enabled e2e-sleeper
+if [ "$mode" = guix ]; then
+    expect "enable only warns: the operating-system declaration lists the services" 0 "" systemctl enable e2e-sleeper
+    check "the warning says so" grep -q 'operating-system declaration' /tmp/stderr
+    check "nothing was linked" test ! -e /etc/shepherd/init.d/e2e-sleeper.scm
+    check "no configuration was written" test ! -e /etc/shepherd.scm
+    expect "is-enabled answers disabled" 1 "disabled" systemctl is-enabled e2e-sleeper
+else
+    expect "enable succeeds" 0 "" systemctl enable e2e-sleeper
+    check "the configuration loads init.d, as it did not exist before" grep -q 'init.d' /etc/shepherd.scm
+    expect "is-enabled answers enabled" 0 "enabled" systemctl is-enabled e2e-sleeper
+fi
 expect "is-active answers inactive: the daemon has not read the file yet" 3 "inactive" systemctl is-active e2e-sleeper
 expect "start loads the service into the daemon and starts it" 0 "" systemctl start e2e-sleeper
 expect "is-active answers active" 0 "active" systemctl is-active e2e-sleeper
@@ -161,14 +180,21 @@ expect "stop succeeds" 0 "" systemctl stop e2e-sleeper
 expect "is-active answers inactive after stop" 3 "inactive" systemctl is-active e2e-sleeper
 check "shepherd reports it stopped" hline e2e-sleeper "It is stopped"
 check "no process is left" sh -c '! pgrep -f "[s]leep 1000" >/dev/null'
-check "stopping an enabled service keeps its link" test -L /etc/shepherd/init.d/e2e-sleeper.scm
 expect "restart of a stopped service starts it" 0 "" systemctl restart e2e-sleeper
-expect "disable keeps a running service running" 0 "" systemctl disable e2e-sleeper
-expect "the service is still active" 0 "active" systemctl is-active e2e-sleeper
-expect "is-enabled answers disabled" 1 "disabled" systemctl is-enabled e2e-sleeper
-check "the link is gone" test ! -e /etc/shepherd/init.d/e2e-sleeper.scm
-expect "stop of a disabled service succeeds" 0 "" systemctl stop e2e-sleeper
-expect "enable turns the link back" 0 "" systemctl enable e2e-sleeper
+if [ "$mode" = guix ]; then
+    expect "disable only warns" 0 "" systemctl disable e2e-sleeper
+    check "the warning says so" grep -q 'operating-system declaration' /tmp/stderr
+    expect "the service is still active" 0 "active" systemctl is-active e2e-sleeper
+    expect "stop succeeds" 0 "" systemctl stop e2e-sleeper
+else
+    check "stopping an enabled service keeps its link" test -L /etc/shepherd/init.d/e2e-sleeper.scm
+    expect "disable keeps a running service running" 0 "" systemctl disable e2e-sleeper
+    expect "the service is still active" 0 "active" systemctl is-active e2e-sleeper
+    expect "is-enabled answers disabled" 1 "disabled" systemctl is-enabled e2e-sleeper
+    check "the link is gone" test ! -e /etc/shepherd/init.d/e2e-sleeper.scm
+    expect "stop of a disabled service succeeds" 0 "" systemctl stop e2e-sleeper
+    expect "enable turns the link back" 0 "" systemctl enable e2e-sleeper
+fi
 expect "stop of a stopped service succeeds" 0 "" systemctl stop e2e-sleeper
 
 # --- Exit states ----------------------------------------------------------------------------------
@@ -324,6 +350,8 @@ wait_for "with the groups of the account" 5 grep -qw e2egrp /tmp/e2e-user-groups
 expect "stop succeeds" 0 "" systemctl stop e2e-user
 
 # --- An account only the system libc knows (LDAP, sssd) is given to the executor as numeric ids ----------
+# The NSS module stands for LDAP; Guix System generates /etc/nsswitch.conf and has no such module.
+if [ "$mode" != guix ]; then
 mkdir -p /var/lib/extrausers
 echo 'ldaplike:x:2500:2500:ldap like:/:/usr/sbin/nologin' >/var/lib/extrausers/passwd
 printf 'ldapgrp:x:2500:\nldapsup:x:2600:ldaplike\n' >/var/lib/extrausers/group
@@ -340,8 +368,11 @@ wait_for "and its supplementary groups" 5 grep -qw ldapsup /tmp/e2e-ldap-groups
 expect "reload carries the same ids" 0 "" systemctl reload e2e-ldap
 wait_for "ExecReload= ran as the account" 5 grep -qx ldaplike /tmp/e2e-ldap-reload
 expect "stop succeeds" 0 "" systemctl stop e2e-ldap
+fi
 
 # --- Native services win --------------------------------------------------------------------------------
+# Guix System loads no file of /etc/shepherd/init.d: its own services come from the operating-system declaration.
+if [ "$mode" != guix ]; then
 printf '#!/bin/sh\nexec sleep 1012\n' >/usr/local/bin/e2e-nat
 chmod 755 /usr/local/bin/e2e-nat
 cat >/etc/shepherd/init.d/e2enative.scm <<'X'
@@ -359,6 +390,7 @@ expect "is-enabled answers enabled" 0 "enabled" systemctl is-enabled e2enative
 expect "start uses the name the native definition provides" 0 "" systemctl start e2enative
 expect "it is active" 0 "active" systemctl is-active e2enative
 expect "stop succeeds" 0 "" systemctl stop e2enative
+fi
 
 # --- Templates --------------------------------------------------------------------------------------------
 printf '[Unit]\nDescription=template %%i\n[Service]\nExecStart=/bin/sleep 1013\n[Install]\nWantedBy=multi-user.target\n' >'/usr/lib/systemd/system/e2e-tpl@.service'
@@ -404,7 +436,11 @@ X
 expect "enable of a timer with a seconds calendar succeeds" 0 "" systemctl enable e2e-tick.timer
 check "the timer is assigned to the built-in runner" grep -q "^timer.e2e-tick.timer.builtin" /var/lib/fake-systemd/shepherd/index
 check "the runner unit is translated like any unit" grep -q '"--exec" "fake-systemd-timers.service"' /etc/shepherd/available/fake-systemd-timers.scm
-check "the runner is enabled at boot" test -L /etc/shepherd/init.d/fake-systemd-timers.scm
+if [ "$mode" = guix ]; then
+    check "the runner cannot be enabled at boot, and the enable says so" grep -q "fake-systemd-timers.*operating-system declaration" /tmp/stderr
+else
+    check "the runner is enabled at boot" test -L /etc/shepherd/init.d/fake-systemd-timers.scm
+fi
 wait_for "shepherd runs the runner" 10 hline fake-systemd-timers "It is running since"
 wait_for "the timer fired at least twice" 30 sh -c '[ "$(grep -c e2e-tick-output /var/log/fake-systemd/e2e-tick.service/current)" -ge 2 ]'
 expect "journalctl -u shows the output of the timer job" 0 "e2e-tick-output" journalctl -u e2e-tick.service --no-pager
@@ -428,6 +464,18 @@ check "golden deps-mix requires its dependencies" sh -c 'herd status deps-mix | 
 check "golden restart-always will be respawned" sh -c 'herd status restart-always | grep -q "Will be respawned"'
 check "golden notify-service has the kill signal handled" sh -c 'herd status notify-service >/dev/null'
 
+# --- A shutdown stops the services, ExecStop= included -----------------------------------------------------------
+unit e2e-shutdown 'ExecStart=/bin/sleep 1017
+ExecStop=/bin/touch /out/e2e-shutdown-stop'
+if [ "$mode" = guix ]; then
+    # PID 1 cannot be restarted: tests/e2e/guix/run.sh powers the VM off and looks for the file.
+    expect "start of the service that the power-off stops" 0 "" systemctl start e2e-shutdown
+    expect "it is active" 0 "active" systemctl is-active e2e-shutdown
+    echo "# $passed passed, $failed failed"
+    [ "$failed" -eq 0 ]
+    exit
+fi
+
 # --- A service that is enabled starts when shepherd starts ------------------------------------------------------
 unit e2e-boot 'ExecStart=/bin/sleep 1016'
 expect "enable of the service that starts at boot" 0 "" systemctl enable e2e-boot
@@ -437,9 +485,7 @@ check "shepherd starts again" shepherd_up
 wait_for "the enabled service was started by the loader" 15 active e2e-boot active
 check "a service that is not enabled was not" sh -c '! loaded e2e-regen'
 
-# --- A shutdown stops the services, ExecStop= included -----------------------------------------------------------
-unit e2e-shutdown 'ExecStart=/bin/sleep 1017
-ExecStop=/bin/touch /out/e2e-shutdown-stop'
+# --- The shutdown, continued: the daemon stops, not the machine ----------------------------------------------
 expect "enable --now of the service that a shutdown stops" 0 "" systemctl enable --now e2e-shutdown
 expect "it is active" 0 "active" systemctl is-active e2e-shutdown
 expect "stop of the daemon stops its services" 0 "" herd stop root
