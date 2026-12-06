@@ -38,6 +38,7 @@ pub const Options = struct {
 
 const proc_exe_path = "/proc/1/exe";
 const proc_root_path = "/proc/1/root";
+const proc_cmdline_path = "/proc/1/cmdline";
 
 const ExeName = struct { name: []const u8, kind: InitKind };
 
@@ -72,6 +73,8 @@ const control_paths = [_]ControlPath{
     .{ .path = "/run/66/scandir/0/.s6-svscan/control", .kind = .s66 },
     .{ .path = "/run/finit", .kind = .finit },
     .{ .path = "/run/shepherd/socket", .kind = .shepherd },
+    // Guix System builds shepherd with its state in `/var/run`, a directory apart from `/run`.
+    .{ .path = "/var/run/shepherd/socket", .kind = .shepherd },
     .{ .path = "/run/system-manager", .kind = .nosh },
     .{ .path = "/run/service-manager", .kind = .nosh },
     .{ .path = "/run/initctl", .kind = .sysvinit },
@@ -99,7 +102,11 @@ const tool_probes = [_]ToolProbe{
 /// Slackware boots from sysvinit's `init`, whose scripts are the BSD-style ones of `/etc/rc.d`.
 const slackware_release = "/etc/slackware-version";
 
-const tool_dirs = [_][]const u8{ "/usr/local/sbin", "/usr/local/bin", "/usr/sbin", "/usr/bin", "/sbin", "/bin" };
+/// The last two are the system profile of Guix System, which has no `/usr/bin` of its own.
+const tool_dirs = [_][]const u8{
+    "/usr/local/sbin",                  "/usr/local/bin",                  "/usr/sbin", "/usr/bin", "/sbin", "/bin",
+    "/run/current-system/profile/sbin", "/run/current-system/profile/bin",
+};
 
 pub fn detect(ctx: *const Context, opts: Options) !Detection {
     var result: Detection = .{};
@@ -201,7 +208,21 @@ fn probeProcExe(ctx: *const Context) ProcProbe {
         if (std.mem.eql(u8, e.name, base)) return .{ .kind = e.kind };
     }
     if (std.mem.eql(u8, base, "busybox")) return .{ .kind = .busybox };
+    if (std.mem.eql(u8, base, "guile") and guileRunsShepherd(ctx)) return .{ .kind = .shepherd };
     return .{ .init = std.mem.eql(u8, base, "init") };
+}
+
+/// Shepherd is a Guile program: where it is started through the interpreter, as on Guix System,
+/// PID 1 is `guile` and the script is one of its arguments.
+fn guileRunsShepherd(ctx: *const Context) bool {
+    const cmdline = ctx.fs.readFileAlloc(ctx.gpa, proc_cmdline_path, 1 << 16) catch return false;
+    var args = std.mem.tokenizeScalar(u8, cmdline, 0);
+    _ = args.next();
+    while (args.next()) |arg| {
+        if (std.mem.startsWith(u8, arg, "-")) continue;
+        return std.mem.eql(u8, std.fs.path.basename(arg), "shepherd");
+    }
+    return false;
 }
 
 fn probeControl(ctx: *const Context) ?InitKind {
@@ -355,6 +376,31 @@ test "a deleted executable suffix is ignored" {
     defer h.deinit();
     try h.pid1("/usr/bin/dinit (deleted)");
     try expectDetection(&h, .{}, .dinit, true, .proc_exe);
+}
+
+test "guile as PID 1 is shepherd when its script is shepherd" {
+    var h: Harness = undefined;
+    try h.init();
+    defer h.deinit();
+    try h.pid1("/gnu/store/x-guile-3.0.9/bin/guile");
+    try h.fs.writeFileAtomic("/proc/1/cmdline", "/gnu/store/x-guile-3.0.9/bin/guile\x00--no-auto-compile\x00/gnu/store/y-shepherd-1.0.9/bin/shepherd\x00--config\x00/gnu/store/z-shepherd.conf\x00", 0o444);
+    try expectDetection(&h, .{}, .shepherd, true, .proc_exe);
+
+    var other: Harness = undefined;
+    try other.init();
+    defer other.deinit();
+    try other.pid1("/usr/bin/guile");
+    try other.fs.writeFileAtomic("/proc/1/cmdline", "guile\x00/srv/app.scm\x00shepherd\x00", 0o444);
+    try expectDetection(&other, .{}, .unknown, false, .none);
+}
+
+test "the socket of shepherd in /var/run confirms it" {
+    var h: Harness = undefined;
+    try h.init();
+    defer h.deinit();
+    try h.pid1("/sbin/init");
+    try h.file("/var/run/shepherd/socket");
+    try expectDetection(&h, .{}, .shepherd, true, .control_path);
 }
 
 test "PID 1 in a different root is not running" {
