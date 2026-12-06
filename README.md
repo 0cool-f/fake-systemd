@@ -183,6 +183,33 @@ generating one. A native service that has the name of the unit but runs another 
 `enable` fails and asks for an entry in `[Aliases]`. Units that cannot be translated are reported as
 `unsupported` in `list-unit-files`.
 
+### Native packages installed later
+
+When a package later installs a native service for a program that fake-systemd already runs,
+fake-systemd steps aside at the next `daemon-reload`, or `enable`, `start`, `stop` or `restart` of
+the unit: its intact generated files are removed, edited ones are saved as `.fssave`, and the native
+service takes over.
+
+- **The package overwrites the generated file** (xbps, apk outside `/etc`, dpkg for files that are not
+  conffiles): the file has no marker any more and becomes the native service.
+- **The package parks its copy next to it**, as package managers do for configuration files: pacman
+  `.pacnew`, xbps `.new-<version>_<revision>`, apk `.apk-new`, dpkg `.dpkg-dist`, portage
+  `._cfgNNNN_<name>`. This is the usual case for `/etc/init.d` scripts. The copy takes the place of the
+  generated file when it is the only one, the generated file is unedited, and both run the same
+  program; the package database then matches the installed file. Otherwise nothing moves and a
+  warning says what to do: `systemctl revert <unit>`, or the merge tool of the distribution. A
+  `.dpkg-new` copy means dpkg stopped before configuring the package: run `systemctl revert <unit>`,
+  then `dpkg --configure -a`.
+- **The package installs the service under another name** (`food`, `foo-daemon`): the generated
+  service is disabled and removed, and the native one is enabled when the generated one was.
+- **pacman refuses the package** (`exists in filesystem`) for a file outside `backup=`: run
+  `systemctl revert <unit>`, then install the package again.
+
+A generated service that is running is kept, with its files, until `systemctl restart` or
+`systemctl stop` of the unit: those stop it through its own files first, then switch to the native
+service (and `restart` starts it). Copies are only recognized for the package managers installed on
+the system.
+
 ### Markers, local edits and backups
 
 Every generated file starts with a header block (`Generated automatically by fake-systemd...`) that
@@ -835,6 +862,7 @@ tests/e2e/procd/run.sh                                                       # r
 tests/e2e/finit/run.sh                                                       # real finit as PID 1 in a Debian container
 tests/e2e/shepherd/run.sh                                                    # real shepherd daemon in a Debian container
 tests/e2e/nosh/run.sh                                                        # real nosh converter and service manager in a Debian container
+tests/e2e/packages/run.sh                                                    # apk, dpkg, xbps, pacman and portage packages installed over generated services
 ```
 
 ## License
