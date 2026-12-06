@@ -853,6 +853,7 @@ The result is in `zig-out/bin`. `packaging/build-tarball.sh TARGET OUTDIR` build
 ```sh
 podman run --rm -v "$PWD":/src:Z -w /src fake-systemd-build zig fmt --check build.zig src tests
 podman run --rm -v "$PWD":/src:Z -w /src fake-systemd-build zig build test   # unit, golden and integration tests
+podman run --rm -v "$PWD":/src:Z -w /src fake-systemd-build zig build fuzz --fuzz=300K -Dfuzz-filter="fuzz: calendar"   # fuzz one parser (all without -Dfuzz-filter)
 tests/e2e/dinit/run.sh                                                       # real dinit in a container
 tests/e2e/runit/run.sh                                                       # real runsvdir in a Void container
 tests/e2e/s6/run.sh                                                          # real s6-svscan and s6-rc in Artix and Alpine containers

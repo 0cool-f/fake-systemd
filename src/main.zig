@@ -273,4 +273,5 @@ test {
     _ = @import("exec/root.zig");
     _ = @import("timers/root.zig");
     _ = @import("timers/runtime.zig");
+    _ = @import("fuzz_tests.zig");
 }
