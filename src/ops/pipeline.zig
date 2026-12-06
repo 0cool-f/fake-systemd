@@ -291,6 +291,15 @@ pub fn prepareResolved(s: *Session, name: Name, resolved: resolve.Resolved) !Pla
 
     if (class.kind == .unsupported or class.kind == .activation_only) {
         plan.outcome = .unsupported;
+        // The program of the unit is missing where a native service may run it from another path.
+        if (class.rule == .missing_executable and s.deps.backend.caps().translates) {
+            const natives = try s.nativeServices();
+            if (native.aliased(s.ctx.config, natives, u)) |n| {
+                plan.outcome = .{ .native = n };
+            } else if (try unitExecutable(s, u)) |unit_exec| {
+                if (native.findNamesake(natives, u, unit_exec)) |n| plan.namesake = .{ .service = n, .unit_exec = unit_exec };
+            }
+        }
         return plan;
     }
     if (name.kind == .timer) {

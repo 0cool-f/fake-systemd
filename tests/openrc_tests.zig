@@ -1247,6 +1247,42 @@ test "a native service that runs a program of the same name from another path is
     try h.expectContains(t.stdout(), "  the native service food runs /usr/local/bin/foo, a program with the name of /usr/bin/foo; map the unit with [Aliases] if it is the same program\n");
 }
 
+test "a native service that runs a bare program name is matched through the PATH" {
+    var f: Fixture = .{};
+    try f.init();
+    defer f.deinit();
+    const t = &f.t;
+    try t.write("/usr/bin/bar", "", 0o755);
+    try t.write(init_d ++ "/bar", "#!/sbin/openrc-run\ncommand=bar\n", 0o755);
+    try t.write("/usr/lib/systemd/system/bar.service", "[Service]\nExecStart=/usr/bin/bar\n[Install]\nWantedBy=multi-user.target\n", 0o644);
+    try testing.expectEqual(@as(u8, 0), t.run(&.{ "enable", "bar" }));
+    try h.expectNotContains(t.stderr(), "conflict");
+    try f.expectCalled(&.{ "rc-update", "add", "bar", "default" });
+}
+
+test "a unit whose program is missing names the native service that runs one of its name" {
+    var f: Fixture = .{};
+    try f.init();
+    defer f.deinit();
+    const t = &f.t;
+    try t.write("/usr/bin/bar", "", 0o755);
+    try t.write(init_d ++ "/bar", "#!/sbin/openrc-run\ncommand=/usr/bin/bar\n", 0o755);
+    try t.write("/usr/lib/systemd/system/bar.service", "[Service]\nExecStart=/usr/local/bin/bar\n[Install]\nWantedBy=multi-user.target\n", 0o644);
+    try testing.expectEqual(@as(u8, 0), t.run(&.{ "enable", "bar" }));
+    try h.expectContains(t.stderr(), "bar.service: native service 'bar' runs /usr/bin/bar, a program with the name of /usr/local/bin/bar");
+    try f.expectNoCall(&.{ "rc-update", "add", "bar" });
+
+    try t.ctx.config.aliases.put(t.a(), "bar.service", "bar");
+    try testing.expectEqual(@as(u8, 0), t.run(&.{ "enable", "bar" }));
+    try f.expectCalled(&.{ "rc-update", "add", "bar", "default" });
+
+    // Last: the verify entry point leaves the context in dry-run mode.
+    const req = (try h.cli.verify.parse(t.a(), &.{ "--verify", "bar" })).ok;
+    t.out.clearRetainingCapacity();
+    try testing.expectEqual(@as(u8, 0), h.ops.verifyUnits(&t.ctx, t.deps(), req));
+    try h.expectContains(t.stdout(), "  uses the native service bar of openrc, as [Aliases] maps it\n");
+}
+
 test "an [Aliases] entry hands the unit to a native service of the same program name" {
     var f: Fixture = .{};
     try f.init();

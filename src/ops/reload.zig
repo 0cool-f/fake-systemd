@@ -129,6 +129,7 @@ fn syncEntryInner(s: *Session, idx: *Index, entry: Index.Unit) !bool {
             return false;
         },
         .unsupported => if (plan.class.?.rule == .missing_executable) {
+            pipeline.reportNamesake(s, &plan);
             try keepMissing(s, idx, entry, "the ExecStart executable does not exist");
             return false;
         } else try drop(s, idx, entry.name),

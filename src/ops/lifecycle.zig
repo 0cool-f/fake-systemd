@@ -89,6 +89,7 @@ fn enableTimer(s: *Session, plan: *const pipeline.Plan) !u8 {
 fn skipUnsupported(s: *Session, plan: *const pipeline.Plan) !u8 {
     const class = plan.class.?;
     s.ctx.diag.notice("{s}: not translated ({s}), nothing to enable", .{ plan.name.full, class.reason });
+    pipeline.reportNamesake(s, plan);
     if (class.rule == .missing_executable) try pending.record(s, plan);
     return Exit.success;
 }

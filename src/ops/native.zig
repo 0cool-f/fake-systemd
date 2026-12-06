@@ -62,6 +62,13 @@ fn findByExec(natives: []const NativeService, u: model.Unit, unit_exec: ?[]const
     return null;
 }
 
+/// The native service `[Aliases]` maps the unit to, whatever program either runs.
+pub fn aliased(config: Config, natives: []const NativeService, u: model.Unit) ?NativeService {
+    const a = config.aliases.get(u.name.full) orelse return null;
+    const pinned = [_][]const u8{a};
+    return findByName(natives, &pinned, false) orelse findByName(natives, &pinned, true);
+}
+
 /// Applies the decision table of §6.3. A native service named by `[Aliases]` is used without
 /// comparing executables. `service_name` is the name the backend would generate.
 pub fn decide(
@@ -72,10 +79,7 @@ pub fn decide(
     unit_exec: ?[]const u8,
     service_name: []const u8,
 ) Allocator.Error!Decision {
-    if (config.aliases.get(u.name.full)) |a| {
-        const pinned = [_][]const u8{a};
-        if (findByName(natives, &pinned, false) orelse findByName(natives, &pinned, true)) |n| return .{ .native = n };
-    }
+    if (aliased(config, natives, u)) |n| return .{ .native = n };
     const names = try candidates(gpa, config, u);
     const by_name = findByName(natives, names, false) orelse findByName(natives, names, true);
     if (by_name) |cand| {

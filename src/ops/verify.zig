@@ -7,6 +7,7 @@ const unit = @import("../unit/root.zig");
 const cli = @import("../cli/root.zig");
 const model = unit.model;
 const pipeline = @import("pipeline.zig");
+const native = @import("native.zig");
 const units = @import("units.zig");
 const Session = @import("session.zig");
 
@@ -67,7 +68,10 @@ fn writeOutcome(s: *Session, w: *Io.Writer, plan: pipeline.Plan) !bool {
         .template => try w.writeAll("  not translated: template unit without DefaultInstance=\n"),
         .timer => try w.writeAll("  handled by the timer runner, not translated\n"),
         .no_backend => try w.print("  not translated: the {s} backend cannot translate units\n", .{s.deps.backend.name()}),
-        .native => |n| try w.print("  uses the native service {s} of {s}, which runs the same program\n", .{ n.name, s.deps.backend.name() }),
+        .native => |n| if (native.aliased(s.ctx.config, &.{n}, plan.unit.?) != null)
+            try w.print("  uses the native service {s} of {s}, as [Aliases] maps it\n", .{ n.name, s.deps.backend.name() })
+        else
+            try w.print("  uses the native service {s} of {s}, which runs the same program\n", .{ n.name, s.deps.backend.name() }),
         .conflict => |n| try w.print("  conflict: the native service {s} runs another program; map the unit with [Aliases]\n", .{n.name}),
         .generate => |g| {
             try w.print("  translated to the {s} service {s}\n", .{ s.deps.backend.name(), g.generated.service_name });
