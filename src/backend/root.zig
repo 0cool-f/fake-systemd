@@ -5,6 +5,7 @@ pub const interface = @import("interface.zig");
 pub const runner = @import("runner.zig");
 pub const exec_norm = @import("exec_norm.zig");
 pub const native_scan = @import("native_scan.zig");
+pub const parked = @import("parked.zig");
 pub const NullBackend = @import("null.zig");
 pub const Fake = @import("fake.zig");
 pub const Dinit = @import("dinit.zig");
@@ -34,6 +35,7 @@ test {
     _ = runner;
     _ = exec_norm;
     _ = native_scan;
+    _ = parked;
     _ = NullBackend;
     _ = Fake;
     _ = Dinit;

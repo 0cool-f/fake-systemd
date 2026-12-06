@@ -10,6 +10,7 @@ const marker = @import("../index/marker.zig");
 const hash = @import("../index/hash.zig");
 const Index = @import("../index/Index.zig");
 const exec_norm = @import("exec_norm.zig");
+const parked = @import("parked.zig");
 const interface = @import("interface.zig");
 
 pub const Extractor = interface.Extractor;
@@ -80,6 +81,7 @@ pub fn scanCached(
             else
                 entry.kind == .file or entry.kind == .sym_link;
             if (!wanted) continue;
+            if (parked.isLeftover(entry.name)) continue;
             const path = try std.fs.path.join(gpa, &.{ dir, entry.name });
             const probe = try probePath(gpa, scan, path);
             const fingerprint = hash.fileFingerprint(fs, probe);
@@ -189,11 +191,12 @@ fn fixture(fs: Fs, a: Allocator) !void {
     try fs.makePath("/etc/dinit.d");
     try fs.writeFileAtomic("/etc/dinit.d/foo", "command = env A=1 /bin/foo -x\n", 0o644);
     try fs.writeFileAtomic("/etc/dinit.d/none", "type = internal\n", 0o644);
+    try fs.writeFileAtomic("/etc/dinit.d/foo.pacnew", "command = /bin/foo\n", 0o644);
     const owned = try marker.compose(a, "bar.service", "/usr/lib/systemd/system/bar.service", 1, "fake-systemd 0.1.0 t/1", "command = /usr/bin/bar\n");
     try fs.writeFileAtomic("/etc/dinit.d/bar", owned, 0o644);
 }
 
-test "scan extracts executables and skips owned and command-less files" {
+test "scan extracts executables and skips owned, command-less and package leftover files" {
     var tmp = testing.tmpDir(.{ .iterate = true });
     defer tmp.cleanup();
     const fs: Fs = .initDir(testing.io, tmp.dir);
