@@ -117,7 +117,8 @@ const runit_void: BackendDirs = .{
     .enable_dir = "/etc/runit/runsvdir/default",
     .user = &.{"~/.config/sv"},
     .user_enable_dir = "~/.config/service",
-    .native_logs = &.{"/var/log/{name}/current"},
+    // The services of Void log through vlogger to syslog, which socklog-void collects in one file.
+    .native_logs = &.{ "/var/log/{name}/current", "/var/log/socklog/everything/current" },
 };
 
 const runit_artix: BackendDirs = .{
@@ -444,6 +445,7 @@ test "runit differs between Void and Artix" {
     const void_p = byName("void").?.dirs(.runit);
     try testing.expectEqualStrings("/etc/sv", void_p.admin[0]);
     try testing.expectEqualStrings("/etc/runit/runsvdir/default", void_p.enable_dir.?);
+    try testing.expectEqualStrings("/var/log/socklog/everything/current", void_p.native_logs[1]);
     const artix = byName("artix").?.dirs(.runit);
     try testing.expectEqualStrings("/etc/runit/sv", artix.admin[0]);
     try testing.expectEqualStrings("/etc/runit/runsvdir/default", artix.enable_dir.?);
