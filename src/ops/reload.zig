@@ -24,7 +24,6 @@ fn stopsOnRemoval(detected: []const u8) bool {
 /// dangling, then the generated files. A running service is left running, as systemd leaves the
 /// service of a unit file that disappeared.
 fn drop(s: *Session, idx: *Index, name: []const u8) !void {
-    const gpa = s.ctx.gpa;
     if (idx.findUnit(name)) |entry| {
         if (entry.state != .native and entry.files.len > 0 and s.deps.backend.caps().translates) {
             const service = s.deps.backend.serviceOfFile(entry.files[0].path);
@@ -37,7 +36,7 @@ fn drop(s: *Session, idx: *Index, name: []const u8) !void {
         }
     }
     var env = s.applyEnv(.daemon_reload);
-    _ = try reconcile.apply.dropUnit(&env, idx, gpa, name);
+    _ = try pipeline.dropGenerated(s, &env, idx, name);
     s.markDirty();
 }
 

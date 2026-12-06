@@ -90,6 +90,49 @@ test "the index records every generated file and a lost index is rebuilt from th
     try testing.expect(!t.exists("/etc/sv/foo/log/run"));
 }
 
+fn leaveRunsvState(t: *h.Harness) !void {
+    try t.write("/etc/sv/foo/down", "", 0o644);
+    try t.write("/etc/sv/foo/supervise/stat", "down\n", 0o644);
+    try t.write("/etc/sv/foo/log/supervise/stat", "run\n", 0o644);
+}
+
+test "removing a unit removes its service directory with the down file and the state of runsv" {
+    var f: Fixture = .{};
+    try f.init();
+    defer f.deinit();
+    const t = &f.t;
+    try testing.expectEqual(@as(u8, 0), t.run(&.{ "enable", "foo" }));
+    try leaveRunsvState(t);
+    try t.fs.deleteFile("/usr/lib/systemd/system/foo.service");
+    try testing.expectEqual(@as(u8, 0), t.run(&.{"daemon-reload"}));
+    try testing.expect(!t.exists("/etc/sv/foo"));
+    try testing.expect(!t.exists(enable_dir ++ "/foo"));
+}
+
+test "a service directory that runsv still supervises is kept, and one with other files is never removed" {
+    var f: Fixture = .{};
+    try f.init();
+    defer f.deinit();
+    const t = &f.t;
+    try testing.expectEqual(@as(u8, 0), t.run(&.{ "enable", "foo" }));
+    try leaveRunsvState(t);
+    try t.fs.deleteFile(enable_dir ++ "/foo");
+    try t.fs.deleteFile("/usr/lib/systemd/system/foo.service");
+    t.rec.stdout = running_text;
+    try testing.expectEqual(@as(u8, 0), t.run(&.{"daemon-reload"}));
+    try testing.expect(t.exists("/etc/sv/foo/supervise/stat"));
+    try h.expectContains(t.stderr(), "/etc/sv/foo: kept while runsv supervises it");
+
+    try t.write("/usr/lib/systemd/system/foo.service", "[Service]\nExecStart=/usr/bin/foo\n[Install]\nWantedBy=multi-user.target\n", 0o644);
+    try testing.expectEqual(@as(u8, 0), t.run(&.{ "enable", "foo" }));
+    try t.write("/etc/sv/foo/notes", "mine\n", 0o644);
+    try t.fs.deleteFile(enable_dir ++ "/foo");
+    try t.fs.deleteFile("/usr/lib/systemd/system/foo.service");
+    t.rec.stdout = "";
+    try testing.expectEqual(@as(u8, 0), t.run(&.{"daemon-reload"}));
+    try testing.expectEqualStrings("mine\n", try t.read("/etc/sv/foo/notes"));
+}
+
 test "offline enable writes the same link" {
     var f: Fixture = .{};
     try f.init();

@@ -239,6 +239,8 @@ rm -f /usr/lib/systemd/system/e2e-a.service
 expect "daemon-reload collects the dependency of a removed unit" 0 "" systemctl daemon-reload
 check "the dependency's service files are removed" test ! -e /etc/sv/e2e-b/run
 check "the dependency's link is removed" test ! -e /etc/runit/runsvdir/default/e2e-b
+check "the service directory of the removed unit is gone" test ! -e /etc/sv/e2e-a
+check "the service directory of the collected dependency is gone" test ! -e /etc/sv/e2e-b
 
 # --- Templates -----------------------------------------------------------------------------------
 printf '[Service]\nExecStart=/bin/sh -c "echo %%i >/tmp/e2e-tpl-%%i; exec sleep 1000"\n\n[Install]\nWantedBy=multi-user.target\n' >/usr/lib/systemd/system/e2e-tpl@.service

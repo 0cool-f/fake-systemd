@@ -116,6 +116,7 @@ const vtable: interface.VTable = .{
     .reload_manager = reloadManager,
     .power = power,
     .service_of_file = layout.serviceOfFile,
+    .forget_service = forgetService,
 };
 
 fn me(ptr: *anyopaque) *Runit {
@@ -620,13 +621,18 @@ fn waitDependencies(self: *Runit, env: Env, service: []const u8, depth: usize) v
 /// next scan; `sv` is given the service directory because the name no longer resolves.
 fn waitGone(self: *Runit, env: Env, service: []const u8) void {
     const dir = (layout.locate(self.ctx, self.dirs, service) catch return) orelse return;
+    if (!waitUnsupervised(env, dir)) env.ctx.diag.warn("{s}: runsvdir did not stop supervising the removed link in time", .{service});
+}
+
+/// Waits until no `runsv` runs in `dir`; false when one still does after the wait.
+fn waitUnsupervised(env: Env, dir: []const u8) bool {
     var waited: u64 = 0;
     while (waited <= supervise_wait_ms) : (waited += supervise_poll_ms) {
-        const res = env.runner.run(env.ctx.gpa, &.{ sv, "status", dir }, .capture) catch return;
-        if (!native.hasStatusLine(res.stdout)) return;
+        const res = env.runner.run(env.ctx.gpa, &.{ sv, "status", dir }, .capture) catch return true;
+        if (!native.hasStatusLine(res.stdout)) return true;
         sleepMs(env, supervise_poll_ms);
     }
-    env.ctx.diag.warn("{s}: runsvdir did not stop supervising the removed link in time", .{service});
+    return false;
 }
 
 fn reportFailure(env: Env, service: []const u8, res: runner.Result) void {
@@ -792,6 +798,22 @@ fn generatedLeftover(self: *Runit, target: []const u8) bool {
     const parent = std.fs.path.dirname(target) orelse return false;
     if (!std.mem.eql(u8, parent, gen)) return false;
     return guard.abandonedServiceDir(self.ctx, target);
+}
+
+/// Removes the service directory of a removed unit once it holds only `down` and the state of
+/// `runsv`, with the link to it; a `runsv` that does not exit in time keeps the directory.
+fn forgetService(ptr: *anyopaque, env: Env, service: []const u8) anyerror!void {
+    const self = me(ptr);
+    if (env.ctx.dry_run) return;
+    const dir = try std.fs.path.join(env.ctx.gpa, &.{ try layout.generationDir(self.ctx, self.dirs, self.ctx.scope), service });
+    if (!guard.leftoverDir(self.ctx, dir)) return;
+    const link = try self.linkPath(service);
+    var buf: [std.fs.max_path_bytes]u8 = undefined;
+    if (self.ctx.fs.readLink(link, &buf)) |target| {
+        if (std.mem.eql(u8, target, dir)) try self.ctx.fs.deleteFile(link);
+    } else |_| {}
+    if (env.online and !waitUnsupervised(env, dir)) return env.ctx.diag.notice("{s}: kept while runsv supervises it", .{dir});
+    try self.ctx.fs.deleteTree(dir);
 }
 
 /// `runsvdir` rescans its directory every five seconds and `runsv` reads `run` at each start,

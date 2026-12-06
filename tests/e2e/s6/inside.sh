@@ -354,6 +354,8 @@ if [ $is_rc = 1 ]; then
     check "the live database no longer holds it" sh -c "! s6-rc-db -l $live list all | grep -qx e2e-b-srv"
 else
     check "the dependency's link is removed" test ! -e "$scan/e2e-b"
+    check "the service directory of the removed unit is gone" test ! -e "$gen/e2e-a"
+    check "the service directory of the collected dependency is gone" test ! -e "$gen/e2e-b"
 fi
 
 # --- A start while s6-svscan has not started the supervisors yet ----------------------------------------

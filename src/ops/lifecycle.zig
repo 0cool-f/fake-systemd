@@ -331,7 +331,7 @@ pub fn revertGenerated(s: *Session, name: Name) !void {
         try s.printChanges(changes);
     }
     var env = s.applyEnv(.explicit);
-    const out = try reconcile.apply.dropUnit(&env, idx, s.ctx.gpa, name.full);
+    const out = try pipeline.dropGenerated(s, &env, idx, name.full);
     try pipeline.collectDependencies(s, idx, .explicit);
     s.markDirty();
     if (s.ctx.dry_run or s.quiet()) return;

@@ -118,6 +118,29 @@ test "the index records every generated file and a lost index is rebuilt from th
     }
 }
 
+test "removing a unit removes its service directory once no s6-supervise runs there" {
+    var f: Fixture = .{};
+    try f.init();
+    defer f.deinit();
+    const t = &f.t;
+    try testing.expectEqual(@as(u8, 0), t.run(&.{ "enable", "foo" }));
+    try t.write(sv ++ "/foo/down", "", 0o644);
+    try t.write(sv ++ "/foo/supervise/status", "", 0o644);
+    try t.write(sv ++ "/foo/event/.keep", "", 0o644);
+    try t.fs.deleteFile("/usr/lib/systemd/system/foo.service");
+    f.sc.rules = &.{.{ .prefix = &.{ "s6-svok", sv ++ "/foo" }, .code = 0 }};
+    try testing.expectEqual(@as(u8, 0), t.run(&.{"daemon-reload"}));
+    try testing.expect(t.exists(sv ++ "/foo/supervise/status"));
+    try h.expectContains(t.stderr(), sv ++ "/foo: kept while s6-supervise supervises it");
+
+    f.sc.rules = &.{.{ .prefix = &.{ "s6-svok", sv ++ "/foo" }, .code = 1 }};
+    try t.write("/usr/lib/systemd/system/foo.service", "[Service]\nExecStart=/usr/bin/foo\n[Install]\nWantedBy=multi-user.target\n", 0o644);
+    try testing.expectEqual(@as(u8, 0), t.run(&.{ "enable", "foo" }));
+    try t.fs.deleteFile("/usr/lib/systemd/system/foo.service");
+    try testing.expectEqual(@as(u8, 0), t.run(&.{"daemon-reload"}));
+    try testing.expect(!t.exists(sv ++ "/foo"));
+}
+
 test "offline enable writes the same link and calls nothing" {
     var f: Fixture = .{};
     try f.init();

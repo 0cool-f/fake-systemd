@@ -144,6 +144,9 @@ pub const VTable = struct {
     power: *const fn (ptr: *anyopaque, env: Env, action: Power) anyerror!void,
     /// Name of the service a generated file belongs to; null when it is the file name.
     service_of_file: ?*const fn (path: []const u8) []const u8 = null,
+    /// Removes what the init left in the directory of a generated service whose files are gone;
+    /// null when the init leaves nothing there.
+    forget_service: ?*const fn (ptr: *anyopaque, env: Env, service: []const u8) anyerror!void = null,
 };
 
 /// True when `service` can be handed to a tool as an argument: it is not empty, does not start
@@ -247,6 +250,12 @@ pub const Backend = struct {
     pub fn serviceOfFile(b: Backend, path: []const u8) []const u8 {
         const f = b.vtable.service_of_file orelse return std.fs.path.basename(path);
         return f(path);
+    }
+
+    /// Called once the generated files of `service` are removed.
+    pub fn forgetService(b: Backend, env: Env, service: []const u8) anyerror!void {
+        const f = b.vtable.forget_service orelse return;
+        return f(b.ptr, env, service);
     }
 };
 

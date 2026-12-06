@@ -749,9 +749,28 @@ pub fn collectDependencies(s: *Session, idx: *index_pkg.Index, verb: reconcile.p
     for (snapshot) |u| {
         if (u.origin != .dependency or marked.contains(u.name)) continue;
         var env = s.applyEnv(verb);
-        _ = try reconcile.apply.dropUnit(&env, idx, gpa, u.name);
+        _ = try dropGenerated(s, &env, idx, u.name);
         s.markDirty();
     }
+}
+
+/// Drops the index entry and the generated files of `name`, then lets the backend clear what
+/// its init left beside them.
+pub fn dropGenerated(s: *Session, env: *reconcile.apply.Env, idx: *index_pkg.Index, name: []const u8) !reconcile.apply.UnitOutcome {
+    const gpa = s.ctx.gpa;
+    var services: std.ArrayList([]const u8) = .empty;
+    if (idx.findUnit(name)) |e| if (e.state != .native) for (e.files) |f| {
+        const svc = s.deps.backend.serviceOfFile(f.path);
+        for (services.items) |known| {
+            if (std.mem.eql(u8, known, svc)) break;
+        } else try services.append(gpa, try gpa.dupe(u8, svc));
+    };
+    const out = try reconcile.apply.dropUnit(env, idx, gpa, name);
+    if (s.ctx.dry_run or out.state != null) return out;
+    for (services.items) |svc| s.deps.backend.forgetService(s.env(), svc) catch |e| {
+        s.ctx.diag.warn("{s}: cannot remove what the init left of {s}: {t}", .{ name, svc, e });
+    };
+    return out;
 }
 
 /// True when `service` runs; asked of the init even in a dry run, as nothing changes.
@@ -860,7 +879,7 @@ pub fn adoptNative(s: *Session, plan: *const Plan, n: interface.NativeService, o
     if (existing) |e| {
         for (e.files) |f| try paths.append(gpa, f.path);
         var env = s.applyEnv(.explicit);
-        _ = try reconcile.apply.dropUnit(&env, idx, gpa, name);
+        _ = try dropGenerated(s, &env, idx, name);
     }
     if (plan.parked) |p| {
         if (existing == null) {

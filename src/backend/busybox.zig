@@ -115,6 +115,7 @@ const vtable: interface.VTable = .{
     .reload_manager = reloadManager,
     .power = power,
     .service_of_file = serviceOfFile,
+    .forget_service = forgetService,
 };
 
 fn me(ptr: *anyopaque) *Busybox {
@@ -360,6 +361,12 @@ fn isEnabled(ptr: *anyopaque, env: Env, service: []const u8) anyerror!output.Ena
     const self = me(ptr);
     if (self.mode == .runsvdir) return self.inner.isEnabled(self.envFor(env), service);
     return if (indexOf(self.enabledList().items, service) != null) .enabled else .disabled;
+}
+
+/// Service directories are runit ones, which the runit backend clears; init scripts leave nothing.
+fn forgetService(ptr: *anyopaque, env: Env, service: []const u8) anyerror!void {
+    const self = me(ptr);
+    if (self.mode == .runsvdir) try self.inner.forgetService(self.envFor(env), service);
 }
 
 /// Entries of services whose script is gone are dropped, as when a unit is removed.

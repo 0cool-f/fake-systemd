@@ -91,6 +91,7 @@ const vtable: interface.VTable = .{
     .reload_manager = reloadManager,
     .power = power,
     .service_of_file = layout.serviceOfPlainFile,
+    .forget_service = forgetService,
 };
 
 fn me(ptr: *anyopaque) *S6 {
@@ -619,6 +620,28 @@ fn generatedLeftover(self: *S6, target: []const u8) bool {
     const parent = std.fs.path.dirname(target) orelse return false;
     if (!std.mem.eql(u8, parent, gen)) return false;
     return guard.abandonedServiceDir(self.ctx, target);
+}
+
+/// Removes the service directory of a removed unit once it holds only `down` and the state of
+/// `s6-supervise`, with the link to it; a supervisor that does not exit in time keeps the directory.
+fn forgetService(ptr: *anyopaque, env: Env, service: []const u8) anyerror!void {
+    const self = me(ptr);
+    if (env.ctx.dry_run) return;
+    const dir = try std.fs.path.join(env.ctx.gpa, &.{ layout.generationDir(self.dirs, .plain), service });
+    if (!guard.leftoverDir(self.ctx, dir)) return;
+    const link = try self.linkPath(service);
+    var buf: [std.fs.max_path_bytes]u8 = undefined;
+    const linked_here = if (self.ctx.fs.readLink(link, &buf)) |target| std.mem.eql(u8, target, dir) else |_| false;
+    if (linked_here) try self.ctx.fs.deleteFile(link);
+    if (env.online) {
+        if (linked_here) self.rescan(env, true);
+        var waited: u64 = 0;
+        while (self.supervised(env, dir)) : (waited += supervise_poll_ms) {
+            if (waited >= gone_wait_ms) return env.ctx.diag.notice("{s}: kept while s6-supervise supervises it", .{dir});
+            sleepMs(env, supervise_poll_ms);
+        }
+    }
+    try self.ctx.fs.deleteTree(dir);
 }
 
 /// `s6-svscan` scans its directory by itself and `s6-supervise` reads `run` at each start, so

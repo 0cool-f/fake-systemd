@@ -180,6 +180,12 @@ pub fn abandonedServiceDir(ctx: *const core.Context, dir: []const u8) bool {
     return true;
 }
 
+/// True when `dir` is a real directory, not a link, that holds only leftovers (`abandonedServiceDir`).
+pub fn leftoverDir(ctx: *const core.Context, dir: []const u8) bool {
+    const st = ctx.fs.lstat(dir) catch return false;
+    return st.kind == .directory and abandonedServiceDir(ctx, dir);
+}
+
 /// Directories the supervisors create in a service directory.
 fn supervisionName(name: []const u8) bool {
     return std.mem.eql(u8, name, "supervise") or std.mem.eql(u8, name, "event");
