@@ -20,9 +20,15 @@ const path_merged_usr = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin";
 const path_split_usr = path_merged_usr ++ ":/sbin:/bin";
 const max_env_file = 1 << 20;
 
+/// The programs of Guix System are in its system profile; its `/bin` and `/usr/bin` hold one each.
+const guix_profile = "/run/current-system/profile";
+const path_guix = ":" ++ guix_profile ++ "/sbin:" ++ guix_profile ++ "/bin";
+
 fn defaultPath(ctx: *const core.Context) []const u8 {
-    const st = ctx.fs.lstat("/bin") catch return path_split_usr;
-    return if (st.kind == .sym_link) path_merged_usr else path_split_usr;
+    const guix = ctx.fs.exists(guix_profile);
+    const st = ctx.fs.lstat("/bin") catch return if (guix) path_split_usr ++ path_guix else path_split_usr;
+    if (st.kind == .sym_link) return if (guix) path_merged_usr ++ path_guix else path_merged_usr;
+    return if (guix) path_split_usr ++ path_guix else path_split_usr;
 }
 
 fn isLocaleName(name: []const u8) bool {
@@ -186,6 +192,21 @@ test "layers: environment files override Environment, unset removes" {
     try std.testing.expectEqualStrings("42", get(vars, "MAINPID").?);
     try std.testing.expect(get(vars, "PATH") != null);
     try std.testing.expectEqual(@as(usize, 32), get(vars, "INVOCATION_ID").?.len);
+}
+
+test "the PATH of a system unit ends with the system profile of Guix System" {
+    var t: TestEnv = undefined;
+    t.init();
+    defer t.deinit();
+    var ctx = try t.ctx(.system);
+    const unit: model.Unit = .{ .name = undefined, .scope = .system };
+    try t.fs.makePath("/bin");
+    try std.testing.expectEqualStrings(path_split_usr, get(try build(&ctx, unit, null, &.{}), "PATH").?);
+    try t.fs.makePath("/run/current-system/profile/bin");
+    try std.testing.expectEqualStrings(
+        "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/run/current-system/profile/sbin:/run/current-system/profile/bin",
+        get(try build(&ctx, unit, null, &.{}), "PATH").?,
+    );
 }
 
 test "unset with a value only removes an exact match" {
