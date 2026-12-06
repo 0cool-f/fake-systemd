@@ -495,6 +495,34 @@ expect "stop succeeds" 0 "" systemctl stop e2e-env
 . /e2e-lib/races.sh
 race_checks
 
+# --- A package copy of the script of a running service (tests/e2e/lib/packages.sh) ----------------
+. /e2e-lib/packages.sh
+printf '#!/bin/sh\nexec sleep 1047\n' >/usr/local/bin/e2e-pkgr
+chmod 755 /usr/local/bin/e2e-pkgr
+printf '[Service]\nExecStart=/usr/local/bin/e2e-pkgr\n\n[Install]\nWantedBy=multi-user.target\n' >/usr/lib/systemd/system/e2e-pkgr.service
+native_pkgr='#!/sbin/openrc-run
+command=/usr/local/bin/e2e-pkgr
+command_background=yes
+pidfile=/run/e2e-pkgr.pid'
+expect "the generated service starts" 0 "" systemctl enable --now e2e-pkgr
+wait_for "it runs" 5 active e2e-pkgr active
+pkgr_old=$(pgrep -f '^sleep 1047$' | head -n 1)
+mkdir -p /tmp/tree-pkgr/etc/init.d
+printf '%s\n' "$native_pkgr" >/tmp/tree-pkgr/etc/init.d/e2e-pkgr
+chmod 755 /tmp/tree-pkgr/etc/init.d/e2e-pkgr
+check "apk parks the script of the package next to the generated one" sh -c \
+    '. /e2e-lib/packages.sh; pkg_install e2e-pkgr /tmp/tree-pkgr /etc/init.d/e2e-pkgr && test -f /etc/init.d/e2e-pkgr.apk-new'
+expect "daemon-reload keeps the generated script of the running service" 0 "" systemctl daemon-reload
+check "the generated script and the copy are both kept" sh -c 'grep -q "Generated automatically" /etc/init.d/e2e-pkgr && test -f /etc/init.d/e2e-pkgr.apk-new'
+check "the service still runs" alive "$pkgr_old"
+expect "restart succeeds" 0 "" systemctl restart e2e-pkgr
+check "restart stopped the process of the generated script" gone "$pkgr_old"
+check "the script is the one of the package" sh -c '[ "$(cat /etc/init.d/e2e-pkgr)" = "$1" ] && test ! -e /etc/init.d/e2e-pkgr.apk-new' - "$native_pkgr"
+wait_for "the native service runs" 5 rcstate e2e-pkgr 0
+check "it runs one process" sh -c 'test "$(pgrep -f "^sleep 1047$" | wc -l)" = 1 && alive() { kill -0 "$1"; }; alive "$(cat /run/e2e-pkgr.pid)"'
+expect "stop succeeds" 0 "" systemctl stop e2e-pkgr
+check "no process is left" sh -c '! pgrep -f "^sleep 1047$"'
+
 # --- Timers: built-in runner as an OpenRC service ------------------------------------------------
 cat >/usr/lib/systemd/system/e2e-tick.service <<'X'
 [Unit]

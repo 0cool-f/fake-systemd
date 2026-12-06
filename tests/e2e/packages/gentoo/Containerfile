@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The ebuild tree comes from the gentoo/portage image, mounted by run.sh.
+FROM docker.io/gentoo/stage3:20261012@sha256:51ce189617666fe6e92498ed910e764713fa439143ffddbcca798df764bb6fed
+
+# Containers cannot create the namespaces behind these sandboxes.
+RUN echo 'FEATURES="-ipc-sandbox -network-sandbox -pid-sandbox -usersandbox"' >>/etc/portage/make.conf
