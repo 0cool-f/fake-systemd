@@ -1,7 +1,8 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Builds an image only when its inputs changed. The image is tagged NAME:HASH, where HASH covers the
-# Containerfile, the build args and every context file the Containerfile COPYs, and NAME points at it.
+# Builds an image only when its inputs changed. The image is tagged NAME:HASH, where HASH covers this
+# script, the Containerfile, the build args and every context file the Containerfile COPYs, and NAME
+# points at it.
 # IMAGE_CACHE_DIR, when set, holds a compressed tar per image that is loaded instead of building and
 # written after a build. Builds are retried IMAGE_BUILD_ATTEMPTS times (default 3) with a backoff.
 # Usage: tests/e2e/lib/image.sh [-f CONTAINERFILE] NAME CONTEXT [--build-arg KEY=VALUE]...   (CONTAINER_ENGINE overrides podman)
@@ -43,7 +44,7 @@ sources=$(awk '
 
 hash=$(
     {
-        cat "$file"
+        cat "$0" "$file"
         printf '%s\n' "$args"
         cd "$context"
         # Unquoted on purpose: a source may be a glob.
@@ -83,8 +84,13 @@ elif [ -n "$cache" ] && [ -f "$tar_file" ] && $decompress "$tar_file" | "$engine
 else
     log=$(mktemp)
     trap 'rm -f "$log"' EXIT
+    # One argument per line, so a value may hold spaces.
     set --
-    for a in $args; do set -- "$@" --build-arg "$a"; done
+    while IFS= read -r a; do
+        [ -z "$a" ] || set -- "$@" --build-arg "$a"
+    done <<EOF
+$args
+EOF
     n=1
     until "$engine" build -q -t "$ref" -f "$file" "$@" "$context" >"$log" 2>&1; do
         tail -n 30 "$log" >&2
