@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# CentOS 5 is the last of the Red Hat family that boots SysVinit (2.86, with chkconfig 1.3.30); its
+# repositories are gone, so the image runs as shipped, with its own services out of the runlevels.
+FROM docker.io/library/centos:5@sha256:70fffd687ff9545662c30f9043108489c698662861cd5f76070f7e2cd350564f
+
+COPY inittab /etc/inittab
+RUN rm -f /etc/rc.d/rc[2-5].d/*
+CMD ["/sbin/init"]

@@ -1,11 +1,15 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Runs inside a container started by run.sh: inside.sh devuan|debian|redhat online|offline
-# `online` runs with an init (sysvinit as PID 1; on Red Hat its control socket stands in for one),
+# Runs inside a container started by run.sh: inside.sh devuan|debian|redhat|centos5 online|offline
+# `online` runs with an init (sysvinit as PID 1; on Rocky its control socket stands in for one),
 # `offline` runs where none is, as in a chroot or a container build.
 export PATH=/usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin
-family=$1
+setup=$1
 mode=$2
+case $setup in
+    redhat | centos5) family=redhat ;;
+    *) family=$setup ;;
+esac
 passed=0
 failed=0
 
@@ -159,7 +163,7 @@ if [ "$mode" = offline ]; then
         mkdir -p $r/etc/init.d
     fi
     for l in 0 1 2 3 4 5 6 S; do mkdir -p "$r/etc/rc$l.d" "$r/etc/rc.d/rc$l.d"; done
-    cp /etc/os-release $r/etc/os-release
+    for f in os-release redhat-release debian_version; do [ ! -e /etc/$f ] || cp /etc/$f $r/etc/$f; done
     cp /bin/true $r/usr/bin/true
     printf '[Service]\nExecStart=/usr/bin/true\n[Install]\nWantedBy=multi-user.target\n' >$r/usr/lib/systemd/system/e2e-root.service
     expect "enable in another root succeeds" 0 "" env FAKE_SYSTEMD_INIT=sysvinit systemctl --root=$r enable e2e-root
@@ -178,10 +182,10 @@ fi
 
 # --- An init is running ---------------------------------------------------------------------------
 check "PID 1 is an init" sh -c 'test "$(basename "$(readlink /proc/1/exe)")" = init'
-if [ "$family" = redhat ]; then
+if [ "$setup" = redhat ]; then
     mkfifo /run/initctl
 else
-    expect "sysvinit runs the default runlevel" 0 "N 2" runlevel
+    expect "sysvinit runs the default runlevel" 0 "N $level" runlevel
 fi
 expect "the backend is sysvinit" 0 "sysvinit" systemctl --version
 if [ "$family" != redhat ]; then
