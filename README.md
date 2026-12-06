@@ -180,7 +180,10 @@ A unit is translated to the init's native format only when a verb needs it (`Tra
 `daemon-reload` translates every candidate with `Translate=eager`. A native service that already
 provides the same functionality (same name or alias, and the same executable) is used instead of
 generating one. A native service that has the name of the unit but runs another program is a conflict:
-`enable` fails and asks for an entry in `[Aliases]`. Units that cannot be translated are reported as
+`enable` fails and asks for an entry in `[Aliases]`. A native service that runs a program
+of the same name from another path (`/usr/bin/foo` for a unit that runs `/usr/local/bin/foo`) is
+not used, since the name does not show it is the same program: a warning names it and suggests
+`[Aliases]`, and `fake-systemd --verify` reports it. Units that cannot be translated are reported as
 `unsupported` in `list-unit-files`.
 
 ### Native packages installed later
