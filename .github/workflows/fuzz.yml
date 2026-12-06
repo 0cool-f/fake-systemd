@@ -1,0 +1,68 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Mutates the input of every fuzz test in src/fuzz_tests.zig for a fixed number of iterations; `zig build test` runs only their corpus.
+name: fuzz
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "29 4 * * *"
+  workflow_dispatch:
+    inputs:
+      iterations:
+        description: Iterations per fuzz test, with an optional K, M or G suffix
+        default: 100K
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Restore the toolchain image
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/image-cache/toolchain
+          key: toolchain-image-${{ hashFiles('Containerfile', '.zig-version', 'tests/e2e/lib/image.sh') }}
+      - name: Build the toolchain image
+        env:
+          IMAGE_CACHE_DIR: ${{ runner.temp }}/image-cache/toolchain
+        run: packaging/build-toolchain.sh
+      - name: Fuzz each test
+        env:
+          ITERATIONS: ${{ inputs.iterations || '100K' }}
+        # A failing input does not fail `zig build fuzz`: the fuzzer saves it to .zig-cache/f/crash.
+        run: |
+          sed -n 's/^test "\(fuzz: [^"]*\)".*/\1/p' src/fuzz_tests.zig >"$RUNNER_TEMP/fuzz-tests"
+          [ -s "$RUNNER_TEMP/fuzz-tests" ] || { echo "no fuzz tests found" >&2; exit 1; }
+          failed=
+          while IFS= read -r name; do
+            echo "::group::$name"
+            rm -f .zig-cache/f/crash
+            podman run --rm -v "$PWD":/src:Z -w /src fake-systemd-build \
+              zig build fuzz "--fuzz=$ITERATIONS" "-Dfuzz-filter=$name" || failed="$failed $name;"
+            echo "::endgroup::"
+            if [ -f .zig-cache/f/crash ]; then
+              mkdir -p crashes
+              cp .zig-cache/f/crash "crashes/$(printf %s "$name" | tr -c 'a-zA-Z0-9' -)"
+              echo "::error::$name: the fuzzer found a failing input"
+              failed="$failed $name;"
+            fi
+          done <"$RUNNER_TEMP/fuzz-tests"
+          [ -z "$failed" ] || { echo "failed:$failed" >&2; exit 1; }
+      - name: Keep the failing inputs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-crashes
+          path: crashes/
+          if-no-files-found: ignore

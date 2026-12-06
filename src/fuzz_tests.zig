@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Fuzz tests of the parsers that read files fake-systemd does not write itself, or that a user can
-//! edit. `zig build test` runs each on its corpus; `zig build test --fuzz=<limit>` mutates the input.
+//! edit. `zig build test` runs each on its corpus; `zig build fuzz --fuzz=<limit>` mutates the input.
 const std = @import("std");
 const Io = std.Io;
 const testing = std.testing;

@@ -46,8 +46,8 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = root })).step);
     test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = integration })).step);
 
-    // `zig build fuzz --fuzz=<limit>` fuzzes the tests named by -Dfuzz-filter, all of them without
-    // it; the coverage the fuzzer follows needs LLVM.
+    // `zig build fuzz --fuzz=<limit>` fuzzes the tests named by -Dfuzz-filter; a limit covers only
+    // one test, so name one per run. The coverage the fuzzer follows needs LLVM.
     const fuzz_filter = b.option([]const u8, "fuzz-filter", "Fuzz only the tests whose name contains this text") orelse "fuzz:";
     const fuzz_tests = b.addTest(.{ .root_module = root, .use_llvm = true, .filters = &.{fuzz_filter} });
     b.step("fuzz", "Run the fuzz tests, built with LLVM").dependOn(&b.addRunArtifact(fuzz_tests).step);
