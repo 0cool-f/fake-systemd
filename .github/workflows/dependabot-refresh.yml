@@ -39,6 +39,7 @@ jobs:
             [ -z "$issue" ] || gh issue close "$issue" --comment "No stale Dependabot pull request is left."
             exit 0
           fi
+          # shellcheck disable=SC2016 # the backticks are markdown for the issue body
           body=$(printf 'These pull requests failed on an older main. Comment `@dependabot rebase` on each one.\n\n%s\n' "$stale")
           echo "$body"
           if [ -n "$issue" ]; then
