@@ -324,6 +324,7 @@ test "reload runs ExecReload through the executor, and sv reload serves native s
     try f.init();
     defer f.deinit();
     const t = &f.t;
+    try t.addReload("/usr/lib/systemd/system/foo.service");
     try testing.expectEqual(@as(u8, 0), t.run(&.{ "enable", "foo" }));
     try testing.expectEqual(@as(u8, 0), t.run(&.{ "reload", "foo" }));
     try testing.expect(t.rec.callIs(0, &.{ "sv", "status", "foo" }));
@@ -338,6 +339,7 @@ test "reload hands the pid that runsv supervises to the executor as MAINPID" {
     try f.init();
     defer f.deinit();
     const t = &f.t;
+    try t.addReload("/usr/lib/systemd/system/foo.service");
     try testing.expectEqual(@as(u8, 0), t.run(&.{ "enable", "foo" }));
     t.rec.stdout = running_text;
     try testing.expectEqual(@as(u8, 0), t.run(&.{ "reload", "foo" }));
@@ -700,6 +702,7 @@ test "user scope links into the directory of the user's runsvdir and gives sv th
     defer f.deinit();
     const t = &f.t;
     try f.userScope(null);
+    try t.addReload("/usr/lib/systemd/user/foo.service");
     try testing.expect(f.t.backend_override.?.caps().user_services);
     try testing.expectEqual(@as(u8, 0), t.run(&.{ "--user", "enable", "--now", "foo" }));
     try testing.expect(t.exists("/home/tester/.config/sv/foo/run"));

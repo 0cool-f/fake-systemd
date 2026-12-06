@@ -188,6 +188,11 @@ pub fn writeUnitDoesNotExist(w: *Io.Writer, verb: []const u8, name: []const u8) 
     try w.print("Failed to {s} unit: Unit {s} does not exist\n", .{ verb, name });
 }
 
+/// `Failed to <verb> <name>: Job type <verb> is not applicable for unit <name>.`
+pub fn writeJobNotApplicable(w: *Io.Writer, verb: []const u8, name: []const u8) Error!void {
+    try w.print("Failed to {s} {s}: Job type {s} is not applicable for unit {s}.\n", .{ verb, name, verb, name });
+}
+
 /// `Failed to <verb> unit: Unit <path> is masked`
 pub fn writeUnitMasked(w: *Io.Writer, verb: []const u8, path: []const u8) Error!void {
     try w.print("Failed to {s} unit: Unit {s} is masked\n", .{ verb, path });

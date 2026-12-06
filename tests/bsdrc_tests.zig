@@ -472,6 +472,7 @@ test "start, stop, restart and reload run the script, and a failure is reported"
     try f.init();
     defer f.deinit();
     const t = &f.t;
+    try t.addReload("/usr/lib/systemd/system/foo.service");
     try testing.expectEqual(@as(u8, 0), t.run(&.{ "enable", "foo" }));
     f.sc.calls.clearRetainingCapacity();
     try testing.expectEqual(@as(u8, 0), t.run(&.{ "start", "foo" }));

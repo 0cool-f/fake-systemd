@@ -458,6 +458,7 @@ test "reload hands the pid 66 supervises to the executor, native services get SI
     try f.init();
     defer f.deinit();
     const t = &f.t;
+    try t.addReload("/usr/lib/systemd/system/foo.service");
     try testing.expectEqual(@as(u8, 0), t.run(&.{ "enable", "foo" }));
     f.clear();
     f.f66.runstate = world.up;

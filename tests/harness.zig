@@ -87,6 +87,13 @@ pub const Harness = struct {
         try h.write(path, try std.fmt.allocPrint(h.a(), "exec = {s}\n", .{exec}), 0o644);
     }
 
+    /// Gives the unit at `path` an `ExecReload=`, which a generated service needs for `reload`.
+    pub fn addReload(h: *Harness, path: []const u8) !void {
+        const text = try h.read(path);
+        const at = (std.mem.find(u8, text, "[Service]\n") orelse return error.NoServiceSection) + "[Service]\n".len;
+        try h.write(path, try std.mem.concat(h.a(), u8, &.{ text[0..at], "ExecReload=/bin/kill -HUP $MAINPID\n", text[at..] }), 0o644);
+    }
+
     pub fn addFoo(h: *Harness) !void {
         try h.addUnit("/usr/lib/systemd/system", "foo.service", "/usr/bin/foo", "WantedBy=multi-user.target");
     }

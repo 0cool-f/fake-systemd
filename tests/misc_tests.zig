@@ -13,6 +13,7 @@ test "runtime verbs call the backend and update state" {
     var t: h.Harness = undefined;
     try setup(&t);
     defer t.deinit();
+    try t.addReload("/usr/lib/systemd/system/foo.service");
     try testing.expectEqual(@as(u8, 0), t.run(&.{ "start", "foo" }));
     try testing.expectEqual(@as(u8, 0), t.run(&.{ "restart", "foo" }));
     try testing.expectEqual(@as(u8, 0), t.run(&.{ "reload", "foo" }));
@@ -22,6 +23,16 @@ test "runtime verbs call the backend and update state" {
     try testing.expect(t.rec.callIs(2, &.{ "fakectl", "reload", "foo" }));
     try testing.expect(t.rec.callIs(3, &.{ "fakectl", "stop", "foo" }));
     try testing.expect(t.fake.serviceState("foo").state == .inactive);
+}
+
+test "reload of a generated service without ExecReload is not applicable, as in systemd" {
+    var t: h.Harness = undefined;
+    try setup(&t);
+    defer t.deinit();
+    try testing.expectEqual(@as(u8, 0), t.run(&.{ "start", "foo" }));
+    try testing.expectEqual(@as(u8, 1), t.run(&.{ "reload", "foo" }));
+    try testing.expectEqualStrings("Failed to reload foo.service: Job type reload is not applicable for unit foo.service.\n", t.stderr());
+    try testing.expectEqual(@as(usize, 1), t.rec.calls.items.len);
 }
 
 test "try-restart acts only on active services; reload-or-restart picks restart without ExecReload" {

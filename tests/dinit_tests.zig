@@ -219,6 +219,7 @@ test "reload runs ExecReload through the executor, and fails for services fake-s
     try f.init();
     defer f.deinit();
     const t = &f.t;
+    try t.addReload("/usr/lib/systemd/system/foo.service");
     try testing.expectEqual(@as(u8, 0), t.run(&.{ "start", "foo" }));
     try testing.expectEqual(@as(u8, 0), t.run(&.{ "reload", "foo" }));
     try testing.expect(t.rec.callIs(1, &.{ "/usr/bin/fake-systemd", "--exec", "foo.service", "--phase", "reload" }));
@@ -281,6 +282,7 @@ test "user scope uses --user, the personal directory and the user boot directory
     defer f.deinit();
     const t = &f.t;
     try f.userScope();
+    try t.addReload("/usr/lib/systemd/user/foo.service");
     try testing.expectEqual(@as(u8, 0), t.run(&.{ "--user", "enable", "--now", "foo" }));
     try testing.expect(t.exists("/usr/lib/dinit.d/user/foo"));
     var buf: [128]u8 = undefined;

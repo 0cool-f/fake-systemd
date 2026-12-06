@@ -67,12 +67,14 @@ fn timerVerb(s: *Session, verb: Verb, name: Name) !u8 {
             return timers.arm(s, name);
         },
         .try_restart => return if (timers.activeState(s, name) == .active) timers.arm(s, name) else Exit.success,
-        .reload, .reload_or_restart, .try_reload_or_restart => {
-            s.ctx.diag.err("Failed to {s} {s}: Job type {s} is not applicable for unit {s}.", .{ verb.name(), name.full, verb.name(), name.full });
-            return Exit.failure;
-        },
+        .reload, .reload_or_restart, .try_reload_or_restart => return notApplicable(s, verb, name),
         else => unreachable,
     }
+}
+
+fn notApplicable(s: *Session, verb: Verb, name: Name) !u8 {
+    try cli.output.writeJobNotApplicable(s.err(), verb.name(), name.full);
+    return Exit.failure;
 }
 
 fn one(s: *Session, verb: Verb, name: Name) !u8 {
@@ -87,6 +89,8 @@ fn one(s: *Session, verb: Verb, name: Name) !u8 {
         return Exit.success;
     }
     if (try lifecycle.earlyOutcome(s, verb.name(), &plan)) |code| return code;
+    // A native service reloads by its own means; a generated one only through ExecReload=.
+    if (verb == .reload and plan.outcome == .generate and plan.unit.?.exec_reload.len == 0) return try notApplicable(s, verb, name);
 
     const current = (try pipeline.currentService(s, &plan)).?;
     switch (verb) {
