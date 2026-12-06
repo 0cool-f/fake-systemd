@@ -187,13 +187,30 @@ test "the runner fires a calendar timer repeatedly and stops on SIGTERM" {
     defer f.deinit();
     try f.job("tick", "Type=oneshot\nExecStart=/bin/echo tick-ran", "OnCalendar=*:*:0/2", "builtin");
     var child = try std.process.spawn(testing.io, .{ .argv = try f.argv(&.{"--timers"}), .environ_map = &f.env });
-    try testing.io.sleep(.fromSeconds(7), .awake);
+    errdefer child.kill(testing.io);
+    // Polls instead of sleeping a fixed time: on a loaded machine a job can wait for the index lock.
+    var polls: usize = 0;
+    while (!try ranTwice(&f)) : (polls += 1) {
+        if (polls >= 600) return error.TestUnexpectedResult;
+        try testing.io.sleep(.fromMilliseconds(100), .awake);
+    }
     try std.posix.kill(child.id.?, .TERM);
     const term = try child.wait(testing.io);
     try testing.expectEqual(@as(u8, 0), term.exited);
-    const log = try f.log("tick.service");
-    try testing.expect(std.mem.count(u8, log, " tick-ran\n") >= 2);
-    try expectContains(try f.index(), "\tsuccess\n");
+}
+
+/// True once the tick job has run twice and the index records a successful run.
+fn ranTwice(f: *Fixture) !bool {
+    const log = f.log("tick.service") catch |e| switch (e) {
+        error.FileNotFound => return false,
+        else => return e,
+    };
+    if (std.mem.count(u8, log, " tick-ran\n") < 2) return false;
+    const idx = f.index() catch |e| switch (e) {
+        error.FileNotFound => return false,
+        else => return e,
+    };
+    return std.mem.find(u8, idx, "\tsuccess\n") != null;
 }
 
 test "run-job runs the service of an account that only the system libc resolves as that account" {

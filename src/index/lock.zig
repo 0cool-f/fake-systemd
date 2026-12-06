@@ -99,13 +99,14 @@ pub fn acquire(fs: Fs, diag: *Diag, lock_abs: []const u8, mode: Mode, opts: Opti
     var noticed = false;
     while (!try file.tryLock(fs.io, kind)) {
         const waited_ms = start.untilNow(fs.io, .awake).toMilliseconds();
-        if (waited_ms >= opts.timeout_ms) {
-            diag.err("timed out after {d} s waiting for {s}", .{ @divTrunc(opts.timeout_ms, 1000), lock_abs });
-            return error.LockTimeout;
-        }
+        // The notice comes first, so a wait that ends in a timeout is always announced.
         if (!noticed and waited_ms >= opts.notice_after_ms) {
             diag.notice("waiting for lock {s} held by another process", .{lock_abs});
             noticed = true;
+        }
+        if (waited_ms >= opts.timeout_ms) {
+            diag.err("timed out after {d} s waiting for {s}", .{ @divTrunc(opts.timeout_ms, 1000), lock_abs });
+            return error.LockTimeout;
         }
         try fs.io.sleep(.fromMilliseconds(opts.poll_ms), .awake);
     }
