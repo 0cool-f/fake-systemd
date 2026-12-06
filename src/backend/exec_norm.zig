@@ -42,6 +42,7 @@ const supervise_daemon_valued = [_][]const u8{
 
 const shells = [_][]const u8{ "sh", "bash", "dash", "ash", "zsh", "ksh" };
 const interpreters = [_][]const u8{ "python", "perl", "ruby", "node", "nodejs", "lua", "luajit", "php", "bun" };
+const launchers = [_][]const u8{ "java", "busybox", "dotnet", "mono" };
 
 fn inList(list: []const []const u8, word: []const u8) bool {
     for (list) |item| if (std.mem.eql(u8, item, word)) return true;
@@ -189,6 +190,18 @@ pub fn normalizePath(fs: Fs, gpa: Allocator, path: []const u8) Allocator.Error![
     return std.fs.path.join(gpa, &.{ dir, base });
 }
 
+/// True when `path` names a shell, an interpreter or a launcher such as `java`, whose name says
+/// nothing about the program it runs.
+pub fn isBareInterpreter(path: []const u8) bool {
+    const base = std.fs.path.basename(path);
+    if (inList(&shells, base) or inList(&launchers, base)) return true;
+    for (interpreters) |i| {
+        const rest = std.mem.cutPrefix(u8, base, i) orelse continue;
+        if (rest.len == 0 or std.ascii.isDigit(rest[0]) or rest[0] == '.') return true;
+    }
+    return false;
+}
+
 /// `commandExecutable` followed by `normalizePath`.
 pub fn normalizedExecutable(fs: Fs, gpa: Allocator, words: []const []const u8) Allocator.Error!?[]const u8 {
     const exe = (try commandExecutable(gpa, words)) orelse return null;
@@ -280,4 +293,14 @@ test "applets of busybox keep their name while their directory is resolved" {
     try testing.expectEqualStrings("/usr/sbin/crond", try normalizePath(fs, a, "/usr/sbin/crond"));
     try testing.expectEqualStrings("/bin/sleep", try normalizePath(fs, a, "/sbin/sleep"));
     try testing.expectEqualStrings("/bin/busybox", try normalizePath(fs, a, "/sbin/busybox"));
+}
+
+test "bare shells, interpreters and launchers" {
+    try testing.expect(isBareInterpreter("/bin/sh"));
+    try testing.expect(isBareInterpreter("/usr/bin/python3.12"));
+    try testing.expect(isBareInterpreter("/usr/bin/perl"));
+    try testing.expect(isBareInterpreter("/usr/bin/java"));
+    try testing.expect(!isBareInterpreter("/usr/sbin/php-fpm"));
+    try testing.expect(!isBareInterpreter("/usr/bin/nodemon"));
+    try testing.expect(!isBareInterpreter("/usr/bin/foo"));
 }

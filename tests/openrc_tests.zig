@@ -1217,3 +1217,47 @@ test "a running service under another name is stopped through its own script bef
     try f.expectCalled(&.{ "rc-update", "add", "foo-daemon", "default" });
     try f.expectNoCall(&.{ "rc-service", "foo-daemon", "start" });
 }
+
+test "a native service that runs a program of the same name from another path is reported, not used" {
+    var f: Fixture = .{};
+    try f.init();
+    defer f.deinit();
+    const t = &f.t;
+    try generatedFoo(&f, "");
+    const ours = try t.read(init_d ++ "/foo");
+    try t.write(init_d ++ "/food", "#!/sbin/openrc-run\ncommand=/usr/local/bin/foo\n", 0o755);
+    try t.write(init_d ++ "/py", "#!/sbin/openrc-run\ncommand=/usr/bin/python3\n", 0o755);
+    const warning = "foo.service: native service 'food' runs /usr/local/bin/foo, a program with the name of /usr/bin/foo; if it is the same program, map the unit to it with [Aliases] in the configuration, otherwise both run";
+
+    try testing.expectEqual(@as(u8, 0), t.run(&.{"daemon-reload"}));
+    try h.expectContains(t.stderr(), warning);
+    try testing.expectEqualStrings(ours, try t.read(init_d ++ "/foo"));
+    try f.expectNoCall(&.{ "rc-update", "del" });
+    try f.expectNoCall(&.{ "rc-update", "add", "food" });
+
+    try testing.expectEqual(@as(u8, 0), t.run(&.{ "enable", "foo" }));
+    try h.expectContains(t.stderr(), warning);
+    try h.expectNotContains(t.stderr(), "'py'");
+
+    // Last: the verify entry point leaves the context in dry-run mode.
+    const req = (try h.cli.verify.parse(t.a(), &.{ "--verify", "foo" })).ok;
+    t.out.clearRetainingCapacity();
+    try testing.expectEqual(@as(u8, 0), h.ops.verifyUnits(&t.ctx, t.deps(), req));
+    try h.expectContains(t.stdout(), "  translated to the openrc service foo\n");
+    try h.expectContains(t.stdout(), "  the native service food runs /usr/local/bin/foo, a program with the name of /usr/bin/foo; map the unit with [Aliases] if it is the same program\n");
+}
+
+test "an [Aliases] entry hands the unit to a native service of the same program name" {
+    var f: Fixture = .{};
+    try f.init();
+    defer f.deinit();
+    const t = &f.t;
+    try generatedFoo(&f, "");
+    try t.write(init_d ++ "/food", "#!/sbin/openrc-run\ncommand=/usr/local/bin/foo\n", 0o755);
+    try t.ctx.config.aliases.put(t.a(), "foo.service", "food");
+    try testing.expectEqual(@as(u8, 0), t.run(&.{"daemon-reload"}));
+    try h.expectContains(t.stderr(), "using native service 'food'");
+    try h.expectNotContains(t.stderr(), "a program with the name of");
+    try testing.expect(!t.exists(init_d ++ "/foo"));
+    try f.expectCalled(&.{ "rc-update", "add", "food", "default" });
+}

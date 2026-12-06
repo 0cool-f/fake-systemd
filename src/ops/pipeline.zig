@@ -59,6 +59,9 @@ pub const Parked = struct {
     };
 };
 
+/// A native service whose program has the name of the unit program, at another path.
+pub const Namesake = struct { service: interface.NativeService, unit_exec: []const u8 };
+
 pub const Plan = struct {
     name: Name,
     resolved: resolve.Resolved,
@@ -71,6 +74,8 @@ pub const Plan = struct {
     outcome: Outcome,
     /// Copy parked next to the generated file; with `blocked` null the outcome is `native`.
     parked: ?Parked = null,
+    /// Native service that runs a program of the same name from another path; reported, never used.
+    namesake: ?Namesake = null,
 
     pub fn fragmentPath(p: Plan) ?[]const u8 {
         return if (p.resolved.fragment) |f| f.path else null;
@@ -330,6 +335,9 @@ pub fn prepareResolved(s: *Session, name: Name, resolved: resolve.Resolved) !Pla
             plan.parked = found.parked;
             if (found.parked.blocked == null) plan.outcome = .{ .native = found.native };
         }
+        if (plan.outcome == .generate) {
+            if (native.findNamesake(natives, u, unit_exec)) |n| plan.namesake = .{ .service = n, .unit_exec = unit_exec.? };
+        }
     }
     return plan;
 }
@@ -404,6 +412,12 @@ fn findParked(s: *Session, unit_name: []const u8, generated: interface.Generated
         return found;
     }
     return null;
+}
+
+/// Warns about a native service that runs a program of the same name as the unit from another path.
+pub fn reportNamesake(s: *Session, plan: *const Plan) void {
+    const n = plan.namesake orelse return;
+    s.ctx.diag.warn("{s}: native service '{s}' runs {s}, a program with the name of {s}; if it is the same program, map the unit to it with [Aliases] in the configuration, otherwise both run", .{ plan.name.full, n.service.name, n.service.exec, n.unit_exec });
 }
 
 /// Warns about a parked copy that stays where it is, saying how the user resolves it.
@@ -669,6 +683,7 @@ fn syncGenerated(
 ) !void {
     reportIssues(s, plan.unit.?);
     reportParked(s, plan);
+    reportNamesake(s, plan);
     var env = s.applyEnv(verb);
     _ = try reconcile.apply.syncUnit(&env, idx, s.ctx.gpa, .{
         .name = plan.name.full,

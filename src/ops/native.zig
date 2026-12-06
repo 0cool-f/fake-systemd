@@ -5,6 +5,7 @@ const Allocator = std.mem.Allocator;
 const model = @import("../unit/model.zig");
 const Config = @import("../config/Config.zig");
 const NativeService = @import("../backend/interface.zig").NativeService;
+const exec_norm = @import("../backend/exec_norm.zig");
 
 pub const Decision = union(enum) {
     /// Use this native service; nothing is generated.
@@ -87,6 +88,21 @@ pub fn decide(
     return .generate;
 }
 
+/// Native service that runs a program with the name of `unit_exec` from another path. It is only
+/// reported: the name alone does not show that both are the same program.
+pub fn findNamesake(natives: []const NativeService, u: model.Unit, unit_exec: ?[]const u8) ?NativeService {
+    const want = unit_exec orelse return null;
+    if (want.len == 0 or want[0] != '/' or exec_norm.isBareInterpreter(want)) return null;
+    const base = std.fs.path.basename(want);
+    for (natives) |n| {
+        if (n.exec.len == 0 or std.mem.eql(u8, n.exec, want)) continue;
+        if (!std.mem.eql(u8, std.fs.path.basename(n.exec), base)) continue;
+        if (u.name.isInstance() and std.mem.find(u8, n.name, u.name.instance.?) == null) continue;
+        return n;
+    }
+    return null;
+}
+
 const testing = std.testing;
 
 fn testUnit(name: []const u8, aliases: []const []const u8) !model.Unit {
@@ -157,4 +173,14 @@ test "an [Aliases] entry names a native service whatever it runs" {
     try testing.expectEqualStrings("foo", d.native.name);
     const plain = try decide(a, .{}, &natives_fixture, u, "/usr/bin/none", "foo");
     try testing.expectEqualStrings("foo", plain.conflict.name);
+}
+
+test "a program of the same name from another path is a namesake, a bare interpreter is not" {
+    const u = try testUnit("food.service", &.{});
+    defer testing.allocator.free(u.name.full);
+    try testing.expectEqualStrings("foo", findNamesake(&natives_fixture, u, "/usr/local/bin/foo").?.name);
+    try testing.expect(findNamesake(&natives_fixture, u, "/usr/bin/foo") == null);
+    try testing.expect(findNamesake(&natives_fixture, u, "/usr/local/bin/qux") == null);
+    const py = [_]NativeService{.{ .name = "py", .path = "/etc/dinit.d/py", .exec = "/usr/bin/python3" }};
+    try testing.expect(findNamesake(&py, u, "/usr/local/bin/python3") == null);
 }

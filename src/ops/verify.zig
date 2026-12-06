@@ -44,6 +44,7 @@ fn verifyOne(s: *Session, name: Name) !bool {
     if (plan.fragmentPath()) |path| try w.print("{s} ({s})\n", .{ name.full, path }) else try w.print("{s}\n", .{name.full});
     var ok = try writeOutcome(s, w, plan);
     if (plan.parked) |p| try writeParked(w, p);
+    if (plan.namesake) |n| try w.print("  the native service {s} runs {s}, a program with the name of {s}; map the unit with [Aliases] if it is the same program\n", .{ n.service.name, n.service.exec, n.unit_exec });
     const u = plan.unit orelse return ok;
     for (u.issues) |issue| {
         try writeIssue(w, u, issue);
