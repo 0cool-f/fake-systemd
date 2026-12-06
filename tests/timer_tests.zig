@@ -404,8 +404,21 @@ test "dry-run enable changes nothing" {
     defer t.deinit();
     try t.expectRun(0, &.{ "--dry-run", "enable", "foo.timer" });
     try h.expectContains(t.stdout(), "would arm timer foo.timer on builtin");
+    try h.expectContains(t.stdout(), "would create '" ++ runner_unit ++ "'\nwould enable and start fake-systemd-timers.service\n");
     try testing.expect(!t.exists(runner_unit));
     try testing.expect(!t.exists("/var/lib/fake-systemd/fake/index"));
+}
+
+test "dry-run names the runner service only when it would be installed or removed" {
+    var t: h.Harness = undefined;
+    try setup(&t);
+    defer t.deinit();
+    try t.expectRun(0, &.{ "enable", "foo.timer" });
+    try t.expectRun(0, &.{ "--dry-run", "enable", "foo.timer" });
+    try h.expectNotContains(t.stdout(), "fake-systemd-timers");
+    try t.expectRun(0, &.{ "--dry-run", "disable", "foo.timer" });
+    try h.expectContains(t.stdout(), "would disarm timer foo.timer\nwould stop and disable fake-systemd-timers.service\nwould remove '" ++ runner_unit ++ "'\n");
+    try testing.expect(t.exists(runner_unit));
 }
 
 test "a crontab whose block is not closed is left untouched and the error names the line" {

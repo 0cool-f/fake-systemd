@@ -141,6 +141,7 @@ pub fn arm(s: *Session, name: Name) !u8 {
     warnIgnored(s, loaded);
     if (s.ctx.dry_run) {
         try s.out().print("would arm timer {s} on {s}\n", .{ name.full, choice.text() });
+        try dryRunRunner(s, choice == .builtin or try otherBuiltins(s, name.full));
         return Exit.success;
     }
     const idx = try s.index(.write);
@@ -154,6 +155,7 @@ pub fn disarm(s: *Session, name: Name) !u8 {
     if (!s.deps.backend.caps().translates) return Exit.success;
     if (s.ctx.dry_run) {
         try s.out().print("would disarm timer {s}\n", .{name.full});
+        try dryRunRunner(s, try otherBuiltins(s, name.full));
         return Exit.success;
     }
     const idx = try s.index(.write);
@@ -208,22 +210,51 @@ fn runnerPath(s: *Session) ![]const u8 {
     return std.fs.path.join(s.ctx.gpa, &.{ dir, rt.embedded.runner_unit });
 }
 
+/// True when an armed timer other than `name` runs on the built-in runner.
+fn otherBuiltins(s: *Session, name: []const u8) !bool {
+    const idx = try s.index(.read);
+    for (idx.timers.items) |t| {
+        if (adapters.kindFromScheduler(t.scheduler) == null and !std.mem.eql(u8, t.name, name)) return true;
+    }
+    return false;
+}
+
+/// The runner unit file; `.foreign` when fake-systemd did not write it, which leaves it alone.
+const RunnerFile = union(enum) { absent, foreign, owned: []const u8 };
+
+fn runnerFile(s: *Session, path: []const u8) !RunnerFile {
+    const content = s.ctx.fs.readFileAlloc(s.ctx.gpa, path, 1 << 16) catch |e| switch (e) {
+        error.FileNotFound => return .absent,
+        else => return e,
+    };
+    return if (rt.embedded.isOwned(content)) .{ .owned = content } else .foreign;
+}
+
+/// Prints what `ensureRunner(want)` would change.
+fn dryRunRunner(s: *Session, want: bool) !void {
+    const path = try runnerPath(s);
+    const file = try runnerFile(s, path);
+    if (want and file == .absent) {
+        try s.out().print("would create '{s}'\nwould enable and start {s}\n", .{ path, rt.embedded.runner_unit });
+    } else if (!want and file == .owned) {
+        try s.out().print("would stop and disable {s}\nwould remove '{s}'\n", .{ rt.embedded.runner_unit, path });
+    }
+}
+
 /// Installs, enables and starts the runner service, or removes it again.
 fn ensureRunner(s: *Session, want: bool) !void {
     const gpa = s.ctx.gpa;
+    if (s.ctx.dry_run) return dryRunRunner(s, want);
     const path = try runnerPath(s);
     const name = try unit.name.parse(gpa, rt.embedded.runner_unit);
-    const existing: ?[]const u8 = s.ctx.fs.readFileAlloc(gpa, path, 1 << 16) catch |e| switch (e) {
-        error.FileNotFound => null,
-        else => return e,
-    };
-    if (existing) |content| {
-        if (!rt.embedded.isOwned(content)) {
+    const existing: ?[]const u8 = switch (try runnerFile(s, path)) {
+        .absent => null,
+        .foreign => {
             if (want) s.ctx.diag.warn("{s} is not owned by fake-systemd, using it as the runner unit", .{path});
             return;
-        }
-    }
-    if (s.ctx.dry_run) return s.ctx.diag.info("would {s} {s}", .{ if (want) "install" else "remove", path });
+        },
+        .owned => |content| content,
+    };
     if (want) {
         const text = rt.embedded.unitText(s.ctx.scope);
         if (existing == null or !std.mem.eql(u8, existing.?, text)) {
