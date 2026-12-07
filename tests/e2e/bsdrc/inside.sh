@@ -70,7 +70,7 @@ mv -f /usr/bin/.fake-systemd.new /usr/bin/fake-systemd
 ln -sf fake-systemd /usr/bin/systemctl
 ln -sf fake-systemd /usr/bin/journalctl
 mkdir -p /usr/lib/systemd/system /usr/local/bin
-echo "# $(ls /var/log/packages | grep -E '^(sysvinit-[0-9]|sysvinit-scripts|util-linux|sysklogd)' | tr '\n' ' ')"
+echo "# $(cd /var/log/packages && printf '%s\n' * | grep -E '^(sysvinit-[0-9]|sysvinit-scripts|util-linux|sysklogd)' | tr '\n' ' ')"
 
 if [ "$mode" = offline ]; then
     # --- No init runs: a chroot or a container build ---------------------------------------------

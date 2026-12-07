@@ -1,0 +1,6 @@
+# SC2016: `sh -c '...'` and `grep '^$'` expand in the shell they start, not in the script.
+disable=SC2016
+# SC1091: the scripts source files at the paths they are mounted at inside the containers.
+disable=SC1091
+# SC2329: the cleanup functions run from `trap`.
+disable=SC2329

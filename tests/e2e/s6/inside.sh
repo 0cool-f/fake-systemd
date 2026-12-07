@@ -147,7 +147,7 @@ esac
 wait_for "s6-svscan is up" 5 pgrep -x s6-svscan
 for p in s6-svscan s6-rc s6-svc s6-svstat; do command -v "$p" >/dev/null && echo "# $p: $(command -v "$p")"; done
 if [ -x /usr/bin/pacman ]; then pacman -Q s6 s6-rc s6-frontend s6-linux-init execline skalibs; else apk info -v | grep -E '^(s6|s6-rc|execline|skalibs)-[0-9]'; fi
-expect "the backend is detected" 0 "backend: $([ $is_rc = 1 ] && echo s6-rc || echo s6)" systemctl --version
+expect "the backend is detected" 0 "backend: $([ "$is_rc" = 1 ] && echo s6-rc || echo s6)" systemctl --version
 
 cat >/usr/local/bin/e2e-signals <<'X'
 #!/bin/sh
@@ -178,7 +178,7 @@ check "run carries the marker" grep -q "^# Generated automatically by fake-syste
 check "the logger runs the uniform logger" grep -q "^exec /usr/bin/fake-systemd --log e2e-sleeper.service$" "$(ldir e2e-sleeper)/run"
 for f in run finish; do check "$f passes sh -n" sh -n "$(pdir e2e-sleeper)/$f"; done
 check "the logger script passes sh -n" sh -n "$(ldir e2e-sleeper)/run"
-if [ $is_rc = 1 ]; then
+if [ "$is_rc" = 1 ]; then
     check "type, producer-for and the meta file are in place" sh -c "grep -qx longrun '$(pdir e2e-sleeper)/type' && grep -qx e2e-sleeper-log '$(pdir e2e-sleeper)/producer-for' && test -e '$(pdir e2e-sleeper)/fake-systemd.meta'"
     check "the logger declares the pipeline" sh -c "grep -qx e2e-sleeper-srv '$(ldir e2e-sleeper)/consumer-for' && grep -qx e2e-sleeper '$(ldir e2e-sleeper)/pipeline-name'"
     check "s6-rc knows the pipeline" sh -c "s6-rc-db -l $live type e2e-sleeper | grep -qx bundle"
@@ -223,7 +223,7 @@ expect "disable of a service that is not running" 0 "" systemctl disable e2e-sle
 expect "is-enabled answers disabled" 1 "disabled" systemctl is-enabled e2e-sleeper
 unit e2e-boot 'ExecStart=/bin/sleep 1000'
 expect "enable of a service that was never started" 0 "" systemctl enable e2e-boot
-if [ $is_rc = 1 ]; then
+if [ "$is_rc" = 1 ]; then
     check "the boot bundle holds the service" sh -c "s6-rc-db -l $live contents default | grep -Eq '^e2e-boot(-srv)?\$'"
 else
     wait_for "s6-svscan starts an enabled service at its next scan" 10 active e2e-boot active
@@ -273,7 +273,7 @@ ExecStop=/bin/sh -c "kill -0 $MAINPID && touch /tmp/e2e-direct-stop"'
 expect "a service with ExecStop= starts" 0 "" systemctl start e2e-direct
 wait_for "it runs" 5 svrun e2e-direct
 check "s6-svc -d, which is what a shutdown does, ran ExecStop= with the process alive" sh -c "s6-svc -wd -T 20000 -d '$(sdir e2e-direct)' && test -e /tmp/e2e-direct-stop"
-if [ $is_rc = 1 ]; then
+if [ "$is_rc" = 1 ]; then
     unit e2e-dbase 'ExecStart=/bin/sleep 1000'
     printf '[Unit]\nRequires=e2e-dbase.service\nAfter=e2e-dbase.service\n\n[Service]\nExecStart=/bin/sleep 1000\nExecStop=/bin/sh -c "kill -0 $MAINPID && touch /tmp/e2e-dep-stop"\n' >/usr/lib/systemd/system/e2e-dtop.service
     expect "the dependent service starts with its dependency" 0 "" systemctl start e2e-dtop
@@ -327,7 +327,7 @@ wait_for "the slow daemon is gone" 5 gone "$daemon"
 unit e2e-b 'ExecStart=/bin/sleep 1000'
 printf '[Unit]\nDescription=Requires b\nRequires=e2e-b.service\nAfter=e2e-b.service\n\n[Service]\nExecStart=/bin/sleep 1000\n\n[Install]\nWantedBy=multi-user.target\n' >/usr/lib/systemd/system/e2e-a.service
 expect "enable --now of a unit with Requires= succeeds" 0 "" systemctl enable --now e2e-a
-if [ $is_rc = 1 ]; then
+if [ "$is_rc" = 1 ]; then
     check "the required unit is a dependency of the longrun" grep -qx e2e-b "$(pdir e2e-a)/dependencies"
 else
     check "the required unit is started from run" grep -q "^s6-svc -u $scan/e2e-b" "$(pdir e2e-a)/run"
@@ -344,13 +344,13 @@ systemctl stop e2e-b >/dev/null 2>&1
 systemctl disable e2e-a >/dev/null 2>&1
 rm -f /usr/lib/systemd/system/e2e-a.service
 expect "daemon-reload collects the dependency of a removed unit" 0 "" systemctl daemon-reload
-if [ $mode = artix ]; then
+if [ "$mode" = artix ]; then
     refute "the working set no longer names the collected dependency" sh -c "s6 set list | grep -Eqx 'e2e-b-(srv|log)'"
     refute "no link to it is left in the set" sh -c "ls $repo/active | grep -Eqx 'e2e-b-(srv|log)'"
     check "the set still commits" s6 set commit
 fi
 check "the dependency's service files are removed" test ! -e "$(pdir e2e-b)/run"
-if [ $is_rc = 1 ]; then
+if [ "$is_rc" = 1 ]; then
     check "the live database no longer holds it" sh -c "! s6-rc-db -l $live list all | grep -qx e2e-b-srv"
 else
     check "the dependency's link is removed" test ! -e "$scan/e2e-b"
@@ -359,7 +359,7 @@ else
 fi
 
 # --- A start while s6-svscan has not started the supervisors yet ----------------------------------------
-if [ $mode = alpine-s6 ]; then
+if [ "$mode" = alpine-s6 ]; then
     unit e2e-slow-dep 'ExecStart=/bin/sleep 1000'
     printf '[Unit]\nRequires=e2e-slow-dep.service\nAfter=e2e-slow-dep.service\n\n[Service]\nExecStart=/bin/sleep 1000\n\n[Install]\nWantedBy=multi-user.target\n' >/usr/lib/systemd/system/e2e-slow-top.service
     svscan_pid=$(pgrep -x s6-svscan)
@@ -451,7 +451,7 @@ expect "a finished oneshot is inactive" 3 "inactive" systemctl is-active e2e-onc
 rm -f /tmp/e2e-once-ran
 expect "a oneshot runs again at the next start" 0 "" systemctl start e2e-once
 wait_for "it ran again" 5 test -e /tmp/e2e-once-ran
-if [ $is_rc = 1 ]; then
+if [ "$is_rc" = 1 ]; then
     check "the oneshot is an s6-rc oneshot with up in execline" sh -c "grep -qx oneshot '$gen/e2e-once/type' && head -1 '$gen/e2e-once/up' | grep -qx '#!/bin/execlineb -P'"
 fi
 unit e2e-oncefail 'Type=oneshot
@@ -488,13 +488,13 @@ expect "stop succeeds" 0 "" systemctl stop e2e-signals
 
 # --- A service the system already has ------------------------------------------------------------------
 mkdir -p "$gen/e2e-nat"
-if [ $is_rc = 1 ]; then echo longrun >"$gen/e2e-nat/type"; fi
+if [ "$is_rc" = 1 ]; then echo longrun >"$gen/e2e-nat/type"; fi
 printf '#!/bin/execlineb -P\nfdmove -c 2 1\ns6-softlimit -o 1024 exec /bin/sleep 1000\n' >"$gen/e2e-nat/run"
 chmod 755 "$gen/e2e-nat/run"
 unit e2e-nat 'ExecStart=/bin/sleep 1000'
 expect "enable --now uses the native service" 0 "" systemctl enable --now e2e-nat
 check "nothing was generated over the native service" sh -c "! grep -q 'Generated automatically' '$gen/e2e-nat/run' && test ! -e '$gen/e2e-nat/finish' && test ! -e '$gen/e2e-nat-srv'"
-if [ $is_rc = 1 ]; then ndir="$live/servicedirs/e2e-nat"; else ndir="$scan/e2e-nat"; fi
+if [ "$is_rc" = 1 ]; then ndir="$live/servicedirs/e2e-nat"; else ndir="$scan/e2e-nat"; fi
 wait_for "the native service runs" 10 sh -c "s6-svstat '$ndir' | grep -q '^up '"
 expect "reload of a native service sends SIGHUP" 0 "" systemctl reload e2e-nat
 expect "disable and stop the native service" 0 "" sh -c 'systemctl disable e2e-nat && systemctl stop e2e-nat'
@@ -507,9 +507,9 @@ for f in /golden/*; do
     mkdir -p "/tmp/golden-split/$n"
     awk -v dir="/tmp/golden-split/$n" '/^=== /{ p = $2; out = dir "/" p; d = out; sub("/[^/]*$", "", d); system("mkdir -p \"" d "\""); printf "" > out; next } { print >> out }' "$f"
 done
-if [ $is_rc = 1 ]; then
+if [ "$is_rc" = 1 ]; then
     mkdir -p /tmp/golden-src
-    for d in /tmp/golden-split/*; do cp -r "$d"/. /tmp/golden-src/; done
+    for d in /tmp/golden-split/*; do cp -R "$d"/. /tmp/golden-src/; done
     # Dependencies that the corpus names without defining them get an empty longrun.
     for f in /tmp/golden-src/*/dependencies; do
         while read -r dep; do
@@ -541,7 +541,7 @@ printf '#!/bin/sh\nid >/tmp/e2e-ldapjob-id\n' >/usr/bin/dirjob
 chmod 755 /usr/bin/dirjob
 expect "enable of units for an account the executor cannot resolve" 0 "" systemctl enable e2e-ldap e2e-ldapjob
 check "the longrun uses setpriv" grep -Eq '^exec /(usr/)?bin/setpriv --reuid=svc-directory --regid="\$\(id -g -- svc-directory\)" --init-groups ' "$(pdir e2e-ldap)/run"
-if [ $is_rc = 1 ]; then
+if [ "$is_rc" = 1 ]; then
     check "the oneshot runs setpriv through a shell" grep -Eq '^sh -c "exec /(usr/)?bin/setpriv --reuid=svc-directory ' "$gen/e2e-ldapjob/up"
 fi
 echo "svc-directory:x:1500:1500::/home/svc:/bin/sh" >>/etc/passwd
@@ -626,7 +626,7 @@ printf '#!/bin/sh\nexec sleep 1000\n' >/usr/local/bin/e2e-net-svc
 chmod 755 /usr/local/bin/e2e-net-svc
 printf '[Unit]\nAfter=network-online.target\nWants=network-online.target\n\n[Service]\nExecStart=/usr/local/bin/e2e-net-svc\n' >/usr/lib/systemd/system/e2e-net.service
 expect "a unit that waits for the network starts" 0 "" systemctl start e2e-net
-if [ $is_rc = 1 ]; then
+if [ "$is_rc" = 1 ]; then
     check "the enabled network provider became a dependency" grep -qx dhcpcd "$(pdir e2e-net)/dependencies"
     case $mode in artix) pd="$live/servicedirs/dhcpcd-srv" ;; *) pd="$live/servicedirs/dhcpcd" ;; esac
 else
@@ -660,7 +660,7 @@ OnCalendar=*:*:0/5
 WantedBy=timers.target
 X
 expect "enable of a timer with a seconds calendar succeeds" 0 "" systemctl enable e2e-tick.timer
-check "the timer is assigned to the built-in runner" grep -q "^timer.e2e-tick.timer.builtin" "/var/lib/fake-systemd/$([ $is_rc = 1 ] && echo s6-rc || echo s6)/index"
+check "the timer is assigned to the built-in runner" grep -q "^timer.e2e-tick.timer.builtin" "/var/lib/fake-systemd/$([ "$is_rc" = 1 ] && echo s6-rc || echo s6)/index"
 check "the runner service runs the timer runner" grep -q "^exec /usr/bin/fake-systemd --timers$" "$(pdir fake-systemd-timers)/run"
 check "the runner is enabled at boot" enabled_artifact fake-systemd-timers
 wait_for "the runner is up" 15 svrun fake-systemd-timers
@@ -696,22 +696,22 @@ expect "user services are refused with a message" 1 "" systemctl --user enable e
 check "the message says why" sh -c "systemctl --user enable e2e-user 2>&1 | grep -q 'has no user services'"
 
 # --- Offline: a root that is not the running system ---------------------------------------------------------
-if [ $is_rc = 1 ]; then init=s6-rc; else init=s6; fi
+if [ "$is_rc" = 1 ]; then init=s6-rc; else init=s6; fi
 mkdir -p /tmp/fakeroot/usr/lib/systemd/system /tmp/fakeroot/etc /tmp/fakeroot/bin
 cp /etc/os-release /tmp/fakeroot/etc/
 cp /bin/sleep /tmp/fakeroot/bin/
 cp /usr/lib/systemd/system/e2e-sleeper.service /tmp/fakeroot/usr/lib/systemd/system/
 expect "enable in a --root tree succeeds" 0 "" env FAKE_SYSTEMD_INIT=$init systemctl --root=/tmp/fakeroot enable e2e-sleeper
-if [ $is_rc = 1 ]; then
+if [ "$is_rc" = 1 ]; then
     check "the sources were written inside the root" test -e "/tmp/fakeroot$(pdir e2e-sleeper)/run"
-    if [ $mode = artix ]; then verb=enable; else verb=disable; fi
+    if [ "$mode" = artix ]; then verb=enable; else verb=disable; fi
     check "the database is left for the target with a notice" sh -c "FAKE_SYSTEMD_INIT=$init systemctl --root=/tmp/fakeroot $verb e2e-sleeper 2>&1 | grep -q 'not rebuilt inside a --root tree'"
 else
     check "the link was written inside the root" test -L "/tmp/fakeroot$scan/e2e-sleeper"
 fi
 
 # Take the init down, then enable in the real root as an image build does.
-if [ $is_rc = 1 ]; then s6-svscanctl -t /run/service; else s6-svscanctl -t "$scan"; fi
+if [ "$is_rc" = 1 ]; then s6-svscanctl -t /run/service; else s6-svscanctl -t "$scan"; fi
 wait_for "s6-svscan is gone" 15 sh -c '! pgrep -x s6-svscan'
 rm -rf /run/s6-rc /run/s6-rc:* /run/service
 printf '#!/bin/sh\nexec sleep 1000\n' >/usr/local/bin/e2e-offline-svc

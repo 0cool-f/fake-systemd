@@ -69,7 +69,7 @@ slink() { ls "$(rcd $level)"/S??"$1" >/dev/null 2>&1; }
 # klink NAME LEVEL  (a stop link)
 klink() { ls "$(rcd "$2")"/K??"$1" >/dev/null 2>&1; }
 # number NAME  (the number of the start link in the default runlevel)
-number() { ls "$(rcd $level)" | sed -n "s/^S\([0-9][0-9]\)$1\$/\1/p" | sed 's/^0//'; }
+number() { for f in "$(rcd "$level")"/*; do echo "${f##*/}"; done | sed -n "s/^S\([0-9][0-9]\)$1\$/\1/p" | sed 's/^0//'; }
 # active NAME STATE  (systemctl is-active prints STATE)
 active() { systemctl is-active "$1" | grep -q "^$2\$"; }
 # lsbstate NAME CODE  (the status action exits with CODE: 0 running, 1 dead with a pid file, 3 not running)

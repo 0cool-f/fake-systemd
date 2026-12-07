@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+# shellcheck shell=sh
 # Control races shared by the e2e suites, sourced by an inside.sh that defines check, expect and
 # wait_for: stop and restart return only once the init has done what they asked, for a service that
 # takes two seconds to stop, and a burst of start and stop leaves one process.

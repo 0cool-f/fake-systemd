@@ -170,7 +170,8 @@ grep -h '^\(command\|stop-command\) = ' /svc/* | sed 's/^[a-z-]* = //' | tr ' ' 
     [ -e "$p" ] || { mkdir -p "$(dirname "$p")"; printf '#!/bin/sh\n' > "$p"; chmod 755 "$p"; }
 done
 grep -h '^logfile = ' /svc/* | sed 's/^logfile = //;s|/current$||' | while read -r d; do mkdir -p "$d"; done
-for s in $(ls /svc); do
+for f in /svc/*; do
+    s=${f##*/}
     case $s in network | syslog | dbus | postgresql) continue ;; esac
     check "golden $s passes dinit-check" sh -c "dinit-check -d /svc $s 2>&1 | grep -q 'No problems found'"
 done

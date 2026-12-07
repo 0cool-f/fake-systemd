@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+# shellcheck shell=sh
 # Native packages built and installed with the package manager of the container, sourced by an
 # inside.sh that defines check and expect. A package installs a service file over the one
 # fake-systemd generated, as a file the manager protects, so the manager parks its copy next to it.
@@ -85,14 +86,21 @@ pkg_intact() {
     esac
 }
 
+# first_of PATH...  (prints the first path that exists, which for a glob is the first by name)
+first_of() {
+    for p in "$@"; do
+        if [ -e "$p" ]; then echo "$p"; return; fi
+    done
+}
+
 # pkg_copy PATH  (prints the copy the package manager parked next to PATH)
 pkg_copy() {
     dir=$(dirname "$1") base=$(basename "$1")
     case $(pkg_detect) in
         apk) echo "$1.apk-new" ;;
         dpkg) if [ -e "$1.dpkg-dist" ]; then echo "$1.dpkg-dist"; else echo "$1.dpkg-new"; fi ;;
-        xbps) ls "$dir/$base".new-* 2>/dev/null | head -n 1 ;;
+        xbps) first_of "$dir/$base".new-* ;;
         pacman) echo "$1.pacnew" ;;
-        portage) ls "$dir"/._cfg????_"$base" 2>/dev/null | head -n 1 ;;
+        portage) first_of "$dir"/._cfg????_"$base" ;;
     esac
 }

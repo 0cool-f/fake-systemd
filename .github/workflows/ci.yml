@@ -32,6 +32,8 @@ jobs:
         env:
           IMAGE_CACHE_DIR: ${{ runner.temp }}/image-cache/toolchain
         run: packaging/build-toolchain.sh
+      - name: Check the shell scripts
+        run: tests/lint-shell.sh
       - name: Check formatting
         run: podman run --rm -v "$PWD":/src:Z -w /src fake-systemd-build zig fmt --check build.zig src tests
       - name: Run unit, golden and integration tests
