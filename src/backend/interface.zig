@@ -9,7 +9,7 @@ const rebuild = @import("../index/rebuild.zig");
 const output = @import("../cli/output.zig");
 const Runner = @import("runner.zig").Runner;
 
-pub const version = "0.1.0";
+pub const version = "0.2.0";
 
 pub const Capabilities = struct {
     hard_deps: bool = false,

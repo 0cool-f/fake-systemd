@@ -4,5 +4,5 @@
 # Source: /usr/lib/systemd/system/dbus-activated.service
 # Source-Hash: xxh3:0123456789abcdef
 # Body-Hash: xxh3:17e7c8ef1dcc6b86
-# Generator: fake-systemd 0.1.0 finit/1
+# Generator: fake-systemd 0.2.0 finit/1
 service [2345] name:dbus-activated norestart /usr/bin/fake-systemd --exec dbus-activated.service --log -- Bus-activated helper

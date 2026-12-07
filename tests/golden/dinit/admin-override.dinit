@@ -3,7 +3,7 @@
 # Source: /etc/systemd/system/admin-override.service
 # Source-Hash: xxh3:0123456789abcdef
 # Body-Hash: xxh3:36b8a35c474e8fb5
-# Generator: fake-systemd 0.1.0 dinit/1
+# Generator: fake-systemd 0.2.0 dinit/1
 type = process
 command = /opt/site/bin/site-agent
 restart = false

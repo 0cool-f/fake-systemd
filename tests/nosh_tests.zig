@@ -79,7 +79,7 @@ test "enable records the unit, converts it, links it and starts nothing" {
     try testing.expectEqual(@as(u8, 0), t.run(&.{ "enable", "foo" }));
     const rec = marker.parse(try t.read(records ++ "/foo")).?;
     try testing.expectEqualStrings("foo.service", rec.marker.unit);
-    try testing.expectEqualStrings("fake-systemd 0.1.0 nosh/1", rec.marker.generator);
+    try testing.expectEqualStrings("fake-systemd 0.2.0 nosh/1", rec.marker.generator);
     try testing.expect(rec.bodyIntact());
     try h.expectContains(rec.rest, "directory /usr/lib/systemd/system\nunit foo.service\nhash ");
     try f.expectCalls(&.{
@@ -470,7 +470,7 @@ test "two units that map to the same service are not both generated" {
     try f.init();
     defer f.deinit();
     const t = &f.t;
-    try t.write(records ++ "/foo", try marker.compose(t.a(), "bar.service", "/x", 1, "fake-systemd 0.1.0 nosh/1", "directory /x\n"), 0o644);
+    try t.write(records ++ "/foo", try marker.compose(t.a(), "bar.service", "/x", 1, "fake-systemd 0.2.0 nosh/1", "directory /x\n"), 0o644);
     try testing.expect(t.run(&.{ "enable", "foo" }) != 0);
     try h.expectContains(t.stderr(), "already generated for another unit");
     try h.expectContains(try t.read(records ++ "/foo"), "# Unit: bar.service\n");

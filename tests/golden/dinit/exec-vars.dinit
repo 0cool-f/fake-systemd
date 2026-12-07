@@ -3,7 +3,7 @@
 # Source: /usr/lib/systemd/system/exec-vars.service
 # Source-Hash: xxh3:0123456789abcdef
 # Body-Hash: xxh3:7ac9d884d7684735
-# Generator: fake-systemd 0.1.0 dinit/1
+# Generator: fake-systemd 0.2.0 dinit/1
 type = process
 command = /usr/bin/fake-systemd --exec exec-vars.service
 restart = false

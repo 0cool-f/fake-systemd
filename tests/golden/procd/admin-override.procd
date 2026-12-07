@@ -4,7 +4,7 @@
 # Source: /etc/systemd/system/admin-override.service
 # Source-Hash: xxh3:0123456789abcdef
 # Body-Hash: xxh3:e1aeee8c24c3629d
-# Generator: fake-systemd 0.1.0 procd/3
+# Generator: fake-systemd 0.2.0 procd/3
 # Unit written by the administrator
 
 USE_PROCD=1

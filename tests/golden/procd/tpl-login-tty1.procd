@@ -4,7 +4,7 @@
 # Source: /usr/lib/systemd/system/tpl-login@.service
 # Source-Hash: xxh3:0123456789abcdef
 # Body-Hash: xxh3:5fa0fb56f00b3425
-# Generator: fake-systemd 0.1.0 procd/3
+# Generator: fake-systemd 0.2.0 procd/3
 # Login prompt on tty1
 
 USE_PROCD=1

@@ -59,7 +59,7 @@ test "enable generates the service directory, links it and never calls sv" {
     try testing.expectEqual(@as(u8, 0), t.run(&.{ "enable", "foo" }));
     const parsed = marker.parse(try t.read("/etc/sv/foo/run")).?;
     try testing.expectEqualStrings("foo.service", parsed.marker.unit);
-    try testing.expectEqualStrings("fake-systemd 0.1.0 runit/3", parsed.marker.generator);
+    try testing.expectEqualStrings("fake-systemd 0.2.0 runit/3", parsed.marker.generator);
     try testing.expect(parsed.bodyIntact());
     try testing.expect(t.exists("/etc/sv/foo/finish"));
     try testing.expect(t.exists("/etc/sv/foo/log/run"));
@@ -954,7 +954,7 @@ test "two units that map to the same service directory are not both generated" {
     defer f.deinit();
     const t = &f.t;
     try t.write("/usr/bin/other", "#!/bin/sh\n", 0o755);
-    try t.write("/etc/sv/foo/run", "#!/bin/sh\n# Generated automatically by fake-systemd. Remove this block to take ownership of the file.\n# Unit: bar.service\n# Source: /x\n# Source-Hash: xxh3:0000000000000001\n# Body-Hash: xxh3:0000000000000001\n# Generator: fake-systemd 0.1.0 runit/1\nexec x\n", 0o755);
+    try t.write("/etc/sv/foo/run", "#!/bin/sh\n# Generated automatically by fake-systemd. Remove this block to take ownership of the file.\n# Unit: bar.service\n# Source: /x\n# Source-Hash: xxh3:0000000000000001\n# Body-Hash: xxh3:0000000000000001\n# Generator: fake-systemd 0.2.0 runit/1\nexec x\n", 0o755);
     try testing.expect(t.run(&.{ "enable", "foo" }) != 0);
     try h.expectContains(t.stderr(), "already generated for another unit");
 }

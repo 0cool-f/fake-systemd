@@ -4,7 +4,7 @@
 # Source: /usr/lib/systemd/system/user-ldap.service
 # Source-Hash: xxh3:0123456789abcdef
 # Body-Hash: xxh3:dcdc69ff347e97c7
-# Generator: fake-systemd 0.1.0 procd/3
+# Generator: fake-systemd 0.2.0 procd/3
 # Daemon that runs as a directory-service account
 # User=svc-directory is not in /etc/passwd: the executor cannot switch to it
 

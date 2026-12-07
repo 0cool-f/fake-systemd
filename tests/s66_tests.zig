@@ -74,7 +74,7 @@ test "enable generates the frontend file in the vendor directory and has 66 enab
     try testing.expectEqual(@as(u8, 0), t.run(&.{ "enable", "foo" }));
     const parsed = marker.parse(try t.read(vendor ++ "/foo")).?;
     try testing.expectEqualStrings("foo.service", parsed.marker.unit);
-    try testing.expectEqualStrings("fake-systemd 0.1.0 66/1", parsed.marker.generator);
+    try testing.expectEqualStrings("fake-systemd 0.2.0 66/1", parsed.marker.generator);
     try testing.expect(parsed.bodyIntact());
     try h.expectContains(parsed.rest, "[Main]\nType = classic\nDescription = \"Unit foo.service\"\nOptions = ( !log )\n");
     try h.expectContains(parsed.rest, "\n[Start]\nTimeout = 90000\nExecute = (#!/bin/sh\nexec /usr/bin/fake-systemd --exec foo.service --log\n)\n");
@@ -656,7 +656,7 @@ test "two units that map to the same frontend file are not both generated" {
     try f.init();
     defer f.deinit();
     const t = &f.t;
-    try t.write(vendor ++ "/foo", try marker.compose(t.a(), "bar.service", "/x", 1, "fake-systemd 0.1.0 66/1", "[main]\n"), 0o644);
+    try t.write(vendor ++ "/foo", try marker.compose(t.a(), "bar.service", "/x", 1, "fake-systemd 0.2.0 66/1", "[main]\n"), 0o644);
     try testing.expect(t.run(&.{ "enable", "foo" }) != 0);
     try h.expectContains(t.stderr(), "already generated for another unit");
     try h.expectContains(try t.read(vendor ++ "/foo"), "# Unit: bar.service\n");

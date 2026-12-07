@@ -5,7 +5,7 @@
 # Source: /usr/lib/systemd/system/forking-pidfile.service
 # Source-Hash: xxh3:0123456789abcdef
 # Body-Hash: xxh3:455ef68253327e69
-# Generator: fake-systemd 0.1.0 shepherd/1
+# Generator: fake-systemd 0.2.0 shepherd/1
 !#
 ;; Restart=on-abnormal is approximated by respawning after every exit
 (use-modules (shepherd service))

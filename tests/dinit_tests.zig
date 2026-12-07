@@ -43,7 +43,7 @@ test "enable generates the service, links it into the boot service directory and
     try testing.expectEqual(@as(u8, 0), t.run(&.{ "enable", "foo" }));
     const parsed = marker.parse(try t.read("/usr/lib/dinit.d/foo")).?;
     try testing.expectEqualStrings("foo.service", parsed.marker.unit);
-    try testing.expectEqualStrings("fake-systemd 0.1.0 dinit/1", parsed.marker.generator);
+    try testing.expectEqualStrings("fake-systemd 0.2.0 dinit/1", parsed.marker.generator);
     try testing.expect(parsed.bodyIntact());
     var buf: [128]u8 = undefined;
     try testing.expectEqualStrings("/usr/lib/dinit.d/foo", try t.fs.readLink("/etc/dinit.d/boot.d/foo", &buf));

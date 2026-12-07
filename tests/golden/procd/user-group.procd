@@ -4,7 +4,7 @@
 # Source: /usr/lib/systemd/system/user-group.service
 # Source-Hash: xxh3:0123456789abcdef
 # Body-Hash: xxh3:3801627978abba55
-# Generator: fake-systemd 0.1.0 procd/3
+# Generator: fake-systemd 0.2.0 procd/3
 # Daemon with user, group and supplementary groups
 
 USE_PROCD=1

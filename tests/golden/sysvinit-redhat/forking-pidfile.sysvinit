@@ -4,7 +4,7 @@
 # Source: /usr/lib/systemd/system/forking-pidfile.service
 # Source-Hash: xxh3:0123456789abcdef
 # Body-Hash: xxh3:2e6ef3131f666361
-# Generator: fake-systemd 0.1.0 sysvinit/2
+# Generator: fake-systemd 0.2.0 sysvinit/2
 # chkconfig: 2345 80 20
 # description: Legacy forking daemon
 ### BEGIN INIT INFO

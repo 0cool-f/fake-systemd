@@ -3,7 +3,7 @@
 # Source: /usr/lib/systemd/system/runtime-dir.service
 # Source-Hash: xxh3:0123456789abcdef
 # Body-Hash: xxh3:f3d2b35002a80c6a
-# Generator: fake-systemd 0.1.0 66/1
+# Generator: fake-systemd 0.2.0 66/1
 [Main]
 Type = classic
 Description = "Service with managed directories"

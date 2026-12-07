@@ -91,7 +91,7 @@ test "enable generates the file, links it in enabled/ and runs nothing" {
     try testing.expectEqual(@as(u8, 0), t.run(&.{ "enable", "foo" }));
     const parsed = marker.parse(try t.read(available ++ "/foo.conf")).?;
     try testing.expectEqualStrings("foo.service", parsed.marker.unit);
-    try testing.expectEqualStrings("fake-systemd 0.1.0 finit/1", parsed.marker.generator);
+    try testing.expectEqualStrings("fake-systemd 0.2.0 finit/1", parsed.marker.generator);
     try testing.expect(parsed.bodyIntact());
     try testing.expectEqualStrings("", parsed.shebang);
     try testing.expectEqualStrings(

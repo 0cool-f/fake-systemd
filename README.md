@@ -91,7 +91,7 @@ generated service files and `/var/lib/fake-systemd`), `--dry-run`.
 Verify, then install by hand:
 
 ```sh
-version=0.1.0
+version=0.2.0
 target=x86_64-linux-musl
 base=https://github.com/0cool-f/fake-systemd/releases/download/v$version
 curl -fLO "$base/fake-systemd-$version-$target.tar.gz"
@@ -131,7 +131,7 @@ archives. Download the one for your architecture, verify it as described under
 [Manual installation](#manual-installation) (`sha256sum --check --ignore-missing SHA256SUMS`), and install it:
 
 ```sh
-doas apt install ./fake-systemd_0.1.0-1_amd64.deb    # or sudo
+doas apt install ./fake-systemd_0.2.0-1_amd64.deb    # or sudo
 ```
 
 The package installs `fake-systemd` and the `systemctl` and `journalctl` links into `/usr/bin`. It

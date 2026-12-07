@@ -5,7 +5,7 @@
 # Source: /usr/lib/systemd/system/restart-always.service
 # Source-Hash: xxh3:0123456789abcdef
 # Body-Hash: xxh3:67446860148c5d57
-# Generator: fake-systemd 0.1.0 shepherd/1
+# Generator: fake-systemd 0.2.0 shepherd/1
 !#
 (use-modules (shepherd service))
 
