@@ -445,25 +445,7 @@ fn showInner(ctx: *core.Context, env: Environment, req: cli.journalctl.Request) 
 
     const zone = tz_mod.loadLocal(ctx.gpa, ctx.fs.*, ctx.environ);
     const now = env.now_ms orelse nowMs(ctx.io);
-    var filter: Filter = .{};
-    if (o.since) |s| filter.since_ms = journal_time.parse(s, now, zone) catch return fail(ctx, "Failed to parse timestamp: {s}", .{s});
-    if (o.until) |u| filter.until_ms = journal_time.parse(u, now, zone) catch return fail(ctx, "Failed to parse timestamp: {s}", .{u});
-    if (filter.since_ms != null and filter.until_ms != null and filter.since_ms.? > filter.until_ms.?) {
-        return fail(ctx, "Specified --since= timestamp is after --until= timestamp.", .{});
-    }
-    var boot_selected = o.boot;
-    if (o.boot_id) |id| {
-        if (!std.mem.eql(u8, id, "0") and id.len > 0) {
-            ctx.diag.notice("only the current boot is kept in the logs; boot '{s}' has no entries", .{id});
-            boot_selected = false;
-            filter.since_ms = std.math.maxInt(i64);
-        }
-    }
-    if (boot_selected) {
-        if (bootTimeMs(ctx)) |boot| {
-            filter.since_ms = if (filter.since_ms) |s| @max(s, boot) else boot;
-        } else ctx.diag.warn("cannot read the boot time from /proc/stat; showing all entries", .{});
-    }
+    const filter = timeFilter(ctx, o, now, zone) orelse return Exit.failure;
 
     const selected = try selectUnits(ctx, req);
     var sources: std.ArrayList(Source) = .empty;
@@ -506,11 +488,47 @@ fn showInner(ctx: *core.Context, env: Environment, req: cli.journalctl.Request) 
     if (shown.len == 0 and !o.quiet and !o.follow) try env.out.writeAll("-- No entries --\n");
     for (shown) |e| try printer.print(e);
     try env.out.flush();
-    if (!o.follow) return Exit.success;
+    if (o.follow) try follow(ctx, env, printer, sources.items, loaded_lens.items, now, !explicit);
+    return Exit.success;
+}
 
-    var follower: Follower = .init(ctx, !explicit);
+/// The time window of `--since`, `--until`, `--boot` and `--boot=ID`; null once a bad value is reported.
+fn timeFilter(ctx: *core.Context, o: cli.journalctl.Options, now: i64, zone: tz_mod.Tz) ?Filter {
+    var filter: Filter = .{};
+    if (o.since) |s| filter.since_ms = journal_time.parse(s, now, zone) catch {
+        _ = fail(ctx, "Failed to parse timestamp: {s}", .{s});
+        return null;
+    };
+    if (o.until) |u| filter.until_ms = journal_time.parse(u, now, zone) catch {
+        _ = fail(ctx, "Failed to parse timestamp: {s}", .{u});
+        return null;
+    };
+    if (filter.since_ms != null and filter.until_ms != null and filter.since_ms.? > filter.until_ms.?) {
+        _ = fail(ctx, "Specified --since= timestamp is after --until= timestamp.", .{});
+        return null;
+    }
+    var boot_selected = o.boot;
+    if (o.boot_id) |id| {
+        if (!std.mem.eql(u8, id, "0") and id.len > 0) {
+            ctx.diag.notice("only the current boot is kept in the logs; boot '{s}' has no entries", .{id});
+            boot_selected = false;
+            filter.since_ms = std.math.maxInt(i64);
+        }
+    }
+    if (boot_selected) {
+        if (bootTimeMs(ctx)) |boot| {
+            filter.since_ms = if (filter.since_ms) |s| @max(s, boot) else boot;
+        } else ctx.diag.warn("cannot read the boot time from /proc/stat; showing all entries", .{});
+    }
+    return filter;
+}
+
+/// `--follow`: prints what the sources gain, and with `discover` the logs of units that appear,
+/// until the output closes or `env.max_follow_cycles` polls have run.
+fn follow(ctx: *core.Context, env: Environment, printer: Printer, sources: []const Source, loaded_lens: []const Loaded, now: i64, discover: bool) !void {
+    var follower: Follower = .init(ctx, discover);
     defer follower.deinit();
-    for (sources.items, loaded_lens.items) |src, loaded| {
+    for (sources, loaded_lens) |src, loaded| {
         try follower.add(src, loaded.current_len, std.math.maxInt(u32) / 2, now);
     }
     var cycles: u32 = 0;
@@ -522,11 +540,10 @@ fn showInner(ctx: *core.Context, env: Environment, req: cli.journalctl.Request) 
             var p = printer;
             p.sources = all_sources.items;
             for (fresh) |e| try p.print(e);
-            env.out.flush() catch return Exit.success;
+            env.out.flush() catch return;
         }
-        ctx.io.sleep(.fromMilliseconds(follow_poll_ms), .awake) catch return Exit.success;
+        ctx.io.sleep(.fromMilliseconds(follow_poll_ms), .awake) catch return;
     }
-    return Exit.success;
 }
 
 const testing = std.testing;

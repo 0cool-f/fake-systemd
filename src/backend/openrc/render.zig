@@ -442,6 +442,38 @@ pub fn script(gpa: Allocator, in: Input) Allocator.Error![]u8 {
     return aw.toOwnedSlice();
 }
 
+/// Variables of `supervise-daemon` or `start-stop-daemon` for a service that runs a daemon.
+fn writeDaemonVars(w: *Io.Writer, gpa: Allocator, in: Input) Io.Writer.Error!void {
+    const u = in.unit;
+    const is_native = in.command == .native;
+    if (in.mode == .supervised) try w.writeAll("supervisor=supervise-daemon\n");
+    try writeCommandVars(w, gpa, in);
+    if (in.command_user) |spec| {
+        try w.writeAll("command_user=");
+        try writeWord(w, spec, false);
+        try w.writeByte('\n');
+    }
+    if (in.mode == .background) try w.writeAll("command_background=yes\n");
+    if (in.pidfile) |p| {
+        try w.writeAll("pidfile=");
+        try writeWord(w, p, false);
+        try w.writeByte('\n');
+    }
+    if (is_native) {
+        if (u.working_directory) |dir| {
+            try w.writeAll("directory=");
+            try writeWord(w, dir, true);
+            try w.writeByte('\n');
+        }
+        if (u.umask) |m| try w.print("umask={o:0>4}\n", .{m});
+        if (u.no_new_privileges orelse false) try w.writeAll("no_new_privs=yes\n");
+        if (u.nice) |n| try w.print("start_stop_daemon_args=\"--nicelevel {d}\"\n", .{n});
+    }
+    try writeRetry(w, u, in.mode == .background);
+    if (in.mode == .supervised) try writeRespawn(w, u);
+    if (in.mode == .supervised) try writeLogging(w, gpa, in);
+}
+
 fn writeScript(w: *Io.Writer, gpa: Allocator, in: Input) Io.Writer.Error!void {
     const u = in.unit;
     try w.writeAll(shebang);
@@ -470,34 +502,7 @@ fn writeScript(w: *Io.Writer, gpa: Allocator, in: Input) Io.Writer.Error!void {
     }
 
     switch (in.mode) {
-        .supervised, .background, .forking => {
-            if (in.mode == .supervised) try w.writeAll("supervisor=supervise-daemon\n");
-            try writeCommandVars(w, gpa, in);
-            if (in.command_user) |spec| {
-                try w.writeAll("command_user=");
-                try writeWord(w, spec, false);
-                try w.writeByte('\n');
-            }
-            if (in.mode == .background) try w.writeAll("command_background=yes\n");
-            if (in.pidfile) |p| {
-                try w.writeAll("pidfile=");
-                try writeWord(w, p, false);
-                try w.writeByte('\n');
-            }
-            if (is_native) {
-                if (u.working_directory) |dir| {
-                    try w.writeAll("directory=");
-                    try writeWord(w, dir, true);
-                    try w.writeByte('\n');
-                }
-                if (u.umask) |m| try w.print("umask={o:0>4}\n", .{m});
-                if (u.no_new_privileges orelse false) try w.writeAll("no_new_privs=yes\n");
-                if (u.nice) |n| try w.print("start_stop_daemon_args=\"--nicelevel {d}\"\n", .{n});
-            }
-            try writeRetry(w, u, in.mode == .background);
-            if (in.mode == .supervised) try writeRespawn(w, u);
-            if (in.mode == .supervised) try writeLogging(w, gpa, in);
-        },
+        .supervised, .background, .forking => try writeDaemonVars(w, gpa, in),
         .oneshot, .none => {},
     }
 
