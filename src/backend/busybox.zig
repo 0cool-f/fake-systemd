@@ -150,7 +150,8 @@ const finish_down = "sv down .\n";
 
 /// The text of a generated run or finish script as BusyBox needs it: a run script finds the
 /// services it starts through `sv`, which looks in `/var/service` when `SVDIR` is not set, so with
-/// another scan directory it says where, and `finish` uses `down` where it would use `once`.
+/// another scan directory it says where, and `finish` sends `down` without the check of
+/// `supervise/stat` that the runit script makes first.
 fn adaptScript(self: *Busybox, gpa: Allocator, path: []const u8, content: []const u8) !?[]const u8 {
     const parsed = marker.parse(content) orelse return null;
     const leaf = std.fs.path.basename(path);
