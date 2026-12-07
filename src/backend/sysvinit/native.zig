@@ -7,179 +7,19 @@ const output = @import("../../cli/output.zig");
 
 // ---- command of a script -----------------------------------------------------------------
 
-const Var = struct { name: []const u8, value: []const u8 };
-
-fn isIdent(c: u8) bool {
-    return std.ascii.isAlphanumeric(c) or c == '_';
-}
-
-/// The first value of `name`: a later assignment is usually in a branch that does not apply.
-fn lookup(vars: []const Var, name: []const u8) ?[]const u8 {
-    for (vars) |v| if (std.mem.eql(u8, v.name, name)) return v.value;
-    return null;
-}
-
-/// Expands `$name`, `${name}`, `${name:-default}` and `${name-default}` from `vars`. Null when a
-/// name has no value and no default, or the text uses another form of expansion.
-fn expand(gpa: Allocator, text: []const u8, vars: []const Var) Allocator.Error!?[]const u8 {
-    var out: std.ArrayList(u8) = .empty;
-    var i: usize = 0;
-    while (i < text.len) {
-        if (text[i] != '$') {
-            try out.append(gpa, text[i]);
-            i += 1;
-            continue;
-        }
-        i += 1;
-        if (i >= text.len) return null;
-        var name: []const u8 = undefined;
-        var fallback: ?[]const u8 = null;
-        if (text[i] == '{') {
-            const close = std.mem.findScalarPos(u8, text, i, '}') orelse return null;
-            const inner = text[i + 1 .. close];
-            const sep = std.mem.findAny(u8, inner, ":-");
-            if (sep) |at| {
-                name = inner[0..at];
-                const tail = inner[at..];
-                fallback = if (std.mem.startsWith(u8, tail, ":-")) tail[2..] else if (tail[0] == '-') tail[1..] else return null;
-            } else name = inner;
-            i = close + 1;
-        } else {
-            const start = i;
-            while (i < text.len and isIdent(text[i])) i += 1;
-            name = text[start..i];
-        }
-        if (name.len == 0) return null;
-        for (name) |c| if (!isIdent(c)) return null;
-        const value = lookup(vars, name) orelse (fallback orelse return null);
-        try out.appendSlice(gpa, value);
-    }
-    return try out.toOwnedSlice(gpa);
-}
-
-const Command = []const []const u8;
-
-/// Splits a logical line into the words of each simple command. Quotes are removed, `;`, `&&`,
-/// `||`, `|` and `&` end a command, and a `$(...)` or backquoted part stays in its word.
-fn splitCommands(gpa: Allocator, line: []const u8) Allocator.Error![]const Command {
-    var commands: std.ArrayList(Command) = .empty;
-    var words: std.ArrayList([]const u8) = .empty;
-    var word: std.ArrayList(u8) = .empty;
-    var in_word = false;
-    var quote: u8 = 0;
-    var depth: usize = 0;
-    var backquote = false;
-    var i: usize = 0;
-    while (i < line.len) : (i += 1) {
-        const c = line[i];
-        if (quote != 0) {
-            if (c == quote) {
-                quote = 0;
-            } else {
-                if (c == '\\' and quote == '"' and i + 1 < line.len and std.mem.findScalar(u8, "\"\\$`", line[i + 1]) != null) {
-                    i += 1;
-                    try word.append(gpa, line[i]);
-                    continue;
-                }
-                try word.append(gpa, c);
-            }
-            continue;
-        }
-        if (depth > 0 or backquote) {
-            try word.append(gpa, c);
-            if (c == '(') depth += 1;
-            if (c == ')' and depth > 0) depth -= 1;
-            if (c == '`') backquote = false;
-            continue;
-        }
-        switch (c) {
-            '\'', '"' => {
-                quote = c;
-                in_word = true;
-            },
-            '\\' => {
-                in_word = true;
-                if (i + 1 < line.len) {
-                    i += 1;
-                    try word.append(gpa, line[i]);
-                }
-            },
-            '`' => {
-                backquote = true;
-                in_word = true;
-                try word.append(gpa, c);
-            },
-            '$' => {
-                in_word = true;
-                try word.append(gpa, c);
-                if (i + 1 < line.len and line[i + 1] == '(') {
-                    i += 1;
-                    depth = 1;
-                    try word.append(gpa, '(');
-                }
-            },
-            ' ', '\t' => if (in_word) {
-                try words.append(gpa, try word.toOwnedSlice(gpa));
-                in_word = false;
-            },
-            ';', '|', '&' => {
-                // `>&2` and `2>&1` are redirections that stay inside their word.
-                if (c == '&' and in_word and word.items.len > 0 and (word.items[word.items.len - 1] == '>' or word.items[word.items.len - 1] == '<')) {
-                    try word.append(gpa, c);
-                    continue;
-                }
-                if (in_word) {
-                    try words.append(gpa, try word.toOwnedSlice(gpa));
-                    in_word = false;
-                }
-                if (i + 1 < line.len and line[i + 1] == c and c != ';') i += 1;
-                if (words.items.len > 0) try commands.append(gpa, try words.toOwnedSlice(gpa));
-            },
-            '#' => if (!in_word) break else {
-                try word.append(gpa, c);
-            },
-            else => {
-                in_word = true;
-                try word.append(gpa, c);
-            },
-        }
-    }
-    if (in_word) try words.append(gpa, try word.toOwnedSlice(gpa));
-    if (words.items.len > 0) try commands.append(gpa, try words.toOwnedSlice(gpa));
-    return commands.toOwnedSlice(gpa);
-}
-
-fn isAssignment(word: []const u8) ?usize {
-    var i: usize = 0;
-    while (i < word.len and isIdent(word[i])) i += 1;
-    return if (i > 0 and i < word.len and word[i] == '=' and !std.ascii.isDigit(word[0])) i else null;
-}
-
-const leading_keywords = [_][]const u8{ "if", "then", "else", "elif", "while", "until", "do", "!", "{", "exec", "eval", "time", "command", "export", "readonly", "local", "declare" };
-
-fn isKeyword(word: []const u8) bool {
-    for (leading_keywords) |k| if (std.mem.eql(u8, k, word)) return true;
-    return false;
-}
-
-fn isRedirect(word: []const u8) bool {
-    var i: usize = 0;
-    while (i < word.len and std.ascii.isDigit(word[i])) i += 1;
-    return i < word.len and (word[i] == '<' or word[i] == '>');
-}
-
-/// Words of a command without its case-arm label, shell keywords and redirections.
-fn trimCommand(words: Command) Command {
-    var rest = words;
-    while (rest.len > 0) {
-        const w = rest[0];
-        const arm = w.len > 0 and w[w.len - 1] == ')' and std.mem.findScalar(u8, w, '(') == null;
-        if (arm or isKeyword(w) or std.mem.eql(u8, w, ";;")) {
-            rest = rest[1..];
-        } else break;
-    }
-    return rest;
-}
+const script = @import("../shell_script.zig");
+const Var = script.Var;
+const Command = script.Command;
+const isIdent = script.isIdent;
+const lookup = script.lookup;
+const expand = script.expand;
+const splitCommands = script.splitCommands;
+const isAssignment = script.isAssignment;
+const isKeyword = script.isKeyword;
+const isRedirect = script.isRedirect;
+const trimCommand = script.trimCommand;
+const isProgramPath = script.isProgramPath;
+const Lines = script.Lines;
 
 fn baseName(word: []const u8) []const u8 {
     return std.fs.path.basename(word);
@@ -264,11 +104,6 @@ fn parseRedHatDaemon(words: Command) ?struct { exe: []const u8, args: Command } 
     return .{ .exe = words[i], .args = words[i + 1 .. end] };
 }
 
-fn isProgramPath(path: []const u8) bool {
-    if (path.len == 0 or path[0] != '/') return false;
-    return std.mem.find(u8, path, "bin/") != null or std.mem.find(u8, path, "libexec/") != null;
-}
-
 /// Path of a program named `name`: a variable of the script holds it, else the script mentions
 /// it, as `[ -x /usr/sbin/name ]` does.
 fn pathNamed(gpa: Allocator, vars: []const Var, content: []const u8, name: []const u8) Allocator.Error!?[]const u8 {
@@ -324,30 +159,6 @@ fn candidateOf(words: Command) ?Candidate {
     }
     return null;
 }
-
-/// Reads logical lines: a backslash at the end of a line joins it with the next.
-const Lines = struct {
-    text: []const u8,
-    pos: usize = 0,
-
-    fn next(l: *Lines, gpa: Allocator) Allocator.Error!?[]const u8 {
-        if (l.pos >= l.text.len) return null;
-        var out: std.ArrayList(u8) = .empty;
-        while (l.pos < l.text.len) {
-            const end = std.mem.findScalarPos(u8, l.text, l.pos, '\n') orelse l.text.len;
-            const raw = std.mem.trimEnd(u8, l.text[l.pos..end], "\r");
-            l.pos = @min(end + 1, l.text.len);
-            if (std.mem.endsWith(u8, raw, "\\")) {
-                try out.appendSlice(gpa, raw[0 .. raw.len - 1]);
-                try out.append(gpa, ' ');
-                continue;
-            }
-            try out.appendSlice(gpa, raw);
-            break;
-        }
-        return try out.toOwnedSlice(gpa);
-    }
-};
 
 /// Command words of an init script: the program of the first `start-stop-daemon --start`,
 /// `start_daemon` or `daemon` command, with the variables the script assigned before expanded.
@@ -560,6 +371,21 @@ fn expectWords(expected: []const []const u8, got: ?[]const []const u8) !void {
 fn expectExe(expected: []const u8, got: ?[]const []const u8) !void {
     const g = got orelse return error.TestExpectedWords;
     try testing.expectEqualStrings(expected, g[0]);
+}
+
+test "a start-stop-daemon behind nohup or setsid still gives its program" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    try expectExe("/usr/sbin/food", try extractCommand(a,
+        \\case "$1" in
+        \\start)
+        \\    nohup start-stop-daemon --start --exec /usr/sbin/food -- --daemon >/dev/null 2>&1 &
+        \\    ;;
+        \\esac
+        \\
+    ));
+    try expectExe("/usr/bin/bard", try extractCommand(a, "start() {\n    setsid start-stop-daemon --start --exec /usr/bin/bard &\n}\n"));
 }
 
 test "start-stop-daemon commands give the program and its arguments" {

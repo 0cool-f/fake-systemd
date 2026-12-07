@@ -3,7 +3,7 @@
 //! and a pid file.
 const std = @import("std");
 const Allocator = std.mem.Allocator;
-const script = @import("script.zig");
+const script = @import("../shell_script.zig");
 const core_block = @import("../../core/block.zig");
 
 // ---- command of a script -----------------------------------------------------------------

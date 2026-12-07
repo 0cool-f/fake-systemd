@@ -382,7 +382,8 @@ fn writeDaemonStatus(w: *Io.Writer, in: Input) Io.Writer.Error!void {
     try w.print("\techo \"{s} is not running\"\n\treturn 3\n}}\n", .{u.name.full});
 }
 
-fn writeRunning(w: *Io.Writer) Io.Writer.Error!void {
+/// `running`: true while the executor whose pid the daemon pid file holds runs.
+pub fn writeRunning(w: *Io.Writer) Io.Writer.Error!void {
     try w.writeAll(
         "\nrunning() {\n" ++
             "\t_pid=$(cat \"$daemon_pid\" 2>/dev/null)\n" ++

@@ -4,7 +4,7 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const output = @import("../../cli/output.zig");
-const script = @import("../bsdrc/script.zig");
+const script = @import("../shell_script.zig");
 
 // ---- command of a script -----------------------------------------------------------------
 

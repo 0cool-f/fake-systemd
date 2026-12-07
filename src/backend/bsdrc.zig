@@ -676,5 +676,5 @@ test {
     _ = render;
     _ = layout;
     _ = native;
-    _ = @import("bsdrc/script.zig");
+    _ = @import("shell_script.zig");
 }

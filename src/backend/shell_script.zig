@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Reading shell init scripts for the native-service scan: logical lines, the simple commands of
 //! a line with quotes removed, and the expansion of the plain variables a script assigns.
-//! Shared by the BSD-style rc and procd backends.
+//! Shared by the BSD-style rc, procd and sysvinit backends.
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 
@@ -156,7 +156,7 @@ pub fn isAssignment(word: []const u8) ?usize {
 
 const leading_keywords = [_][]const u8{ "if", "then", "else", "elif", "while", "until", "do", "!", "{", "exec", "eval", "time", "command", "export", "readonly", "local", "declare", "nohup", "setsid" };
 
-fn isKeyword(word: []const u8) bool {
+pub fn isKeyword(word: []const u8) bool {
     for (leading_keywords) |k| if (std.mem.eql(u8, k, word)) return true;
     return false;
 }

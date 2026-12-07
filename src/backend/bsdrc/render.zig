@@ -157,16 +157,6 @@ fn writeDepStarts(w: *Io.Writer, in: Input) Io.Writer.Error!void {
     }
 }
 
-fn writeRunning(w: *Io.Writer) Io.Writer.Error!void {
-    try w.writeAll(
-        "\nrunning() {\n" ++
-            "\t_pid=$(cat \"$daemon_pid\" 2>/dev/null)\n" ++
-            "\tcase $_pid in ''|*[!0-9]*) return 1 ;; esac\n" ++
-            "\t[ \"$_pid\" -gt 1 ] && [ \"$(cat \"/proc/$_pid/comm\" 2>/dev/null)\" = fake-systemd ]\n" ++
-            "}\n",
-    );
-}
-
 fn writeDaemonStart(w: *Io.Writer, gpa: Allocator, in: Input) Io.Writer.Error!void {
     const u = in.unit;
     var args: std.ArrayList([]const u8) = .empty;
@@ -326,7 +316,7 @@ fn writeScript(w: *Io.Writer, gpa: Allocator, in: Input) Io.Writer.Error!void {
     try writeStartDep(w, in);
     switch (in.mode) {
         .daemon => {
-            try writeRunning(w);
+            try sysv.writeRunning(w);
             try sysv.writeWaitStarted(w, in.unit);
             try writeDaemonStart(w, gpa, in);
             try writeDaemonStop(w, gpa, in);
