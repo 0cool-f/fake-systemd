@@ -589,7 +589,7 @@ Project: [openwrt/procd](https://github.com/openwrt/procd).
 A unit becomes an init script `/etc/init.d/<name>` that starts with `#!/bin/sh /etc/rc.common` and
 sets `USE_PROCD=1`, and `enable` runs `/etc/init.d/<name> enable`, which writes `S<START><name>` and
 `K<STOP><name>` in `/etc/rc.d`. Without an init the links are written directly: the script cannot run,
-since its procd library takes a lock in `/var/lock`. Verified on the OpenWrt 25.12.5 root file system
+since its procd library takes a lock in `/var/lock`. Verified on the OpenWrt 25.12.6 root file system
 (`openwrt/rootfs`, procd as PID 1 started by `/sbin/init` in a rootless container): a boot starts the
 enabled services from their start links, and `systemctl poweroff` runs their stop commands through the
 stop links.

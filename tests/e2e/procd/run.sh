@@ -1,7 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
 # End-to-end test of the procd backend: builds the static binary, then drives the init scripts of
-# OpenWrt 25.12.5 (procd, ubus, rc.common) through systemctl in containers:
+# OpenWrt 25.12.6 (procd, ubus, rc.common) through systemctl in containers:
 #   online   procd as PID 1, booted by /sbin/init as on a router; the shutdown stops the
 #            services through the stop links of /etc/rc.d, ExecStop= included
 #   boot     the same container started again: what was enabled runs without a systemctl
