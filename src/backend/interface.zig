@@ -54,6 +54,16 @@ pub const NativeScan = struct {
     strip_suffix: ?[]const u8 = null,
     /// Prefix dropped from the name of a service file, when the init names its scripts `rc.<name>`.
     strip_prefix: ?[]const u8 = null,
+    /// Services only the running init can list; null when every service is a file.
+    live: ?Live = null,
+};
+
+/// Services asked of the running init, cached until the symlink `key_link` points elsewhere.
+pub const Live = struct {
+    key_link: []const u8,
+    ptr: *anyopaque,
+    /// `skip` names the services of the file scan, which are left out.
+    list: *const fn (ptr: *anyopaque, env: Env, skip: []const []const u8) anyerror![]const NativeService,
 };
 
 pub const Status = struct {

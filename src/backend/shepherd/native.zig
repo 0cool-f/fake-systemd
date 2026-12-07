@@ -14,7 +14,7 @@ fn skipSpace(text: []const u8, i: usize) usize {
 }
 
 /// The string literal at `pos.*`, unescaped; moves `pos` behind it.
-fn readString(gpa: Allocator, text: []const u8, pos: *usize) Allocator.Error!?[]const u8 {
+pub fn readString(gpa: Allocator, text: []const u8, pos: *usize) Allocator.Error!?[]const u8 {
     var i = pos.*;
     if (i >= text.len or text[i] != '"') return null;
     i += 1;

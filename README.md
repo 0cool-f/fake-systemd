@@ -741,8 +741,10 @@ the stop hooks run.
   work, and so do timers until the next boot. Shepherd is found there as the script that `guile` runs
   as PID 1, with its socket in `/var/run/shepherd`. Install the binary at `/usr/bin/fake-systemd`,
   where the generated services expect the executor, and put `systemctl` and `journalctl` in the `PATH`.
-  The services get the `PATH` of systemd followed by the system profile. A unit is not matched to a
-  service of the declaration, which Guix loads compiled. Verified with shepherd 1.0.9 as PID 1 of the
+  The services get the `PATH` of systemd followed by the system profile. The services of the
+  declaration, which Guix loads compiled, are read with `herd eval root` and matched to units like
+  any native service; the list is cached until `/run/current-system` points to another system
+  generation, so only the first command after a reconfiguration asks Shepherd. Verified with shepherd 1.0.9 as PID 1 of the
   Guix System 1.5.0 VM image, powered off to see the stop hooks run.
 - The command is always the executor. `ExecStop=` runs when the destructor signals the executor alone,
   `ExecStopPost=` when the service is stopped, not when its process ends by itself. Shepherd has no

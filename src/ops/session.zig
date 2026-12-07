@@ -281,16 +281,55 @@ pub fn packageManagers(s: *Session) backend_pkg.parked.Managers {
 
 pub fn nativeServices(s: *Session) ![]const backend_pkg.interface.NativeService {
     if (s.natives) |n| return n;
+    const gpa = s.ctx.gpa;
     const idx = try s.index(.read);
     const scan = try s.nativeScan();
-    const result = try backend_pkg.native_scan.scanCached(s.ctx.gpa, s.ctx.fs.*, scan, idx.natives.items, idx.native_dirs.items);
+    var files: std.ArrayList(Index.Native) = .empty;
+    var live: std.ArrayList(Index.Native) = .empty;
+    for (idx.natives.items) |n| {
+        const from_live = if (scan.live) |l| std.mem.eql(u8, n.path, l.key_link) else false;
+        try (if (from_live) &live else &files).append(gpa, n);
+    }
+    const result = try backend_pkg.native_scan.scanCached(gpa, s.ctx.fs.*, scan, files.items, idx.native_dirs.items);
     s.natives = result.services;
     s.native_entries = result.entries;
-    s.natives_changed = result.changed;
+    s.natives_changed = result.changed or (scan.live == null and live.items.len > 0);
     s.native_dir_entries = result.dirs;
     s.native_dirs_changed = result.dirs_changed;
+    if (scan.live) |l| try s.addLiveNatives(l, live.items, result.entries);
     s.storeNatives();
-    return result.services;
+    return s.natives.?;
+}
+
+/// Adds the services of `l`: the cached `previous` while `l.key_link` points where it did when
+/// they were listed, otherwise those the running init lists now.
+fn addLiveNatives(s: *Session, l: backend_pkg.interface.Live, previous: []const Index.Native, file_entries: []const Index.Native) !void {
+    const gpa = s.ctx.gpa;
+    var buf: [std.fs.max_path_bytes]u8 = undefined;
+    const target = s.ctx.fs.readLink(l.key_link, &buf) catch {
+        if (previous.len > 0) s.natives_changed = true;
+        return;
+    };
+    const key = index_pkg.hash.ofBytes(target);
+    const fresh = previous.len > 0 and for (previous) |p| {
+        if (p.file_stat != key) break false;
+    } else true;
+    var entries: std.ArrayList(Index.Native) = .empty;
+    if (fresh) {
+        try entries.appendSlice(gpa, previous);
+    } else if (!s.ctx.offline) {
+        var skip: std.ArrayList([]const u8) = .empty;
+        for (file_entries) |e| try skip.append(gpa, e.name);
+        for (try l.list(l.ptr, s.env(), skip.items)) |n| {
+            try entries.append(gpa, .{ .name = n.name, .path = l.key_link, .file_hash = 0, .file_stat = key, .exec = n.exec });
+        }
+        s.natives_changed = true;
+    }
+    var services: std.ArrayList(backend_pkg.interface.NativeService) = .empty;
+    try services.appendSlice(gpa, s.natives.?);
+    for (entries.items) |e| try services.append(gpa, .{ .name = e.name, .path = e.path, .exec = e.exec });
+    s.natives = services.items;
+    s.native_entries = try std.mem.concat(gpa, Index.Native, &.{ file_entries, entries.items });
 }
 
 /// Writes the scan result into the index when it holds the exclusive lock.

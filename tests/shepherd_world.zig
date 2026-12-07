@@ -60,6 +60,8 @@ pub const Herd = struct {
     after_start: ?[]const u8 = null,
     /// Calls whose action is listed here exit with status 1.
     fail_commands: []const []const u8 = &.{},
+    /// Output of `herd eval root`, which fails when null.
+    eval_text: ?[]const u8 = null,
 
     pub fn runner(s: *Herd) h.backend.Runner {
         return .{ .ptr = s, .run_fn = runFn };
@@ -90,6 +92,7 @@ pub const Herd = struct {
             if (s.find(stem) == null) try s.known.append(s.gpa, .{ .ident = try s.gpa.dupe(u8, stem), .text = stopped_text });
             return .{ .code = 0 };
         }
+        if (std.mem.eql(u8, action, "eval")) return if (s.eval_text) |text| .{ .code = 0, .stdout = text } else .{ .code = 1 };
         if (argv.len < 3) return .{ .code = 0 };
         const entry = s.find(argv[2]) orelse return .{ .code = 1 };
         if (std.mem.eql(u8, action, "status")) return .{ .code = 0, .stdout = entry.text };

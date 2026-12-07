@@ -27,6 +27,7 @@ const shell = @import("shell.zig");
 const render = @import("shepherd/render.zig");
 const layout = @import("shepherd/layout.zig");
 const native = @import("shepherd/native.zig");
+const declared = @import("shepherd/declared.zig");
 
 const Backend = interface.Backend;
 const Env = interface.Env;
@@ -93,13 +94,26 @@ fn me(ptr: *anyopaque) *Shepherd {
 
 // ---- scanning ---------------------------------------------------------------------------
 
-fn nativeScan(ptr: *anyopaque, _: Env) anyerror!interface.NativeScan {
+/// On Guix System the services of the declaration are asked of Shepherd, as they are not files
+/// fake-systemd can read; they change only with the system generation `/run/current-system` names.
+fn nativeScan(ptr: *anyopaque, env: Env) anyerror!interface.NativeScan {
     const self = me(ptr);
     return .{
         .dirs = try layout.lookupDirs(self.ctx, self.dirs, self.ctx.scope),
         .extractor = native.extractCommand,
         .strip_suffix = layout.scm_suffix,
+        .live = if (layout.isGuixSystem(env.ctx)) .{ .key_link = layout.guix_system_marker, .ptr = self, .list = declaredServices } else null,
     };
+}
+
+fn declaredServices(ptr: *anyopaque, env: Env, skip: []const []const u8) anyerror![]const interface.NativeService {
+    const self = me(ptr);
+    const res = try run(env, &.{ "eval", "root", declared.expression }, .capture);
+    if (res.code != 0) {
+        env.ctx.diag.warn("cannot list the services of the operating-system declaration: herd eval failed", .{});
+        return &.{};
+    }
+    return declared.parse(env.ctx.gpa, self.ctx.fs.*, res.stdout, layout.guix_system_marker, skip);
 }
 
 fn scanDirs(ptr: *anyopaque, gpa: Allocator, scope: core.Scope) anyerror![]const rebuild.ScanDir {
@@ -574,4 +588,5 @@ test {
     _ = render;
     _ = layout;
     _ = native;
+    _ = declared;
 }

@@ -148,6 +148,60 @@ test "on Guix System enable and disable only say that the declaration has to cha
     try f.expectCall(1, &.{ "herd", "load", "root", available ++ "/foo.scm" });
 }
 
+const declared_text =
+    "Evaluating user expression (with-output-to-string (lambda () (# (# # \xe2\x80\xa6)))).\n" ++
+    "\"ntpd\\t/gnu/store/x-ntp/bin/ntpd\\t-n\\nguix-daemon\\n\"\n";
+
+fn guixSystem(f: *Fixture, generation: []const u8) !void {
+    const t = &f.t;
+    t.fs.deleteFile("/run/current-system") catch {};
+    try t.fs.makePath(generation);
+    try t.fs.makePath("/run");
+    try t.fs.symLink(generation, "/run/current-system");
+}
+
+fn evalCount(f: *Fixture) usize {
+    return f.herd.count(&.{ "herd", "eval", "root" });
+}
+
+test "on Guix System a unit runs the service of the declaration that runs its program" {
+    var f: Fixture = .{};
+    try f.init();
+    defer f.deinit();
+    const t = &f.t;
+    try guixSystem(&f, "/gnu/store/aaa-system");
+    try t.write("/gnu/store/x-ntp/bin/ntpd", "#!/bin/sh\n", 0o755);
+    try t.write("/usr/lib/systemd/system/ntpd.service", "[Service]\nExecStart=/gnu/store/x-ntp/bin/ntpd -n\n[Install]\nWantedBy=multi-user.target\n", 0o644);
+    try f.known("ntpd", world.stopped_text);
+    f.herd.eval_text = declared_text;
+
+    try testing.expectEqual(@as(u8, 0), t.run(&.{ "start", "ntpd" }));
+    try testing.expectEqual(@as(usize, 1), f.herd.count(&.{ "herd", "start", "ntpd" }));
+    try testing.expect(!t.exists(available ++ "/ntpd.scm"));
+    try testing.expectEqual(@as(usize, 1), evalCount(&f));
+
+    try testing.expectEqual(@as(u8, 0), t.run(&.{ "restart", "ntpd" }));
+    try testing.expectEqual(@as(usize, 1), evalCount(&f));
+
+    try guixSystem(&f, "/gnu/store/bbb-system");
+    try testing.expectEqual(@as(u8, 0), t.run(&.{ "restart", "ntpd" }));
+    try testing.expectEqual(@as(usize, 2), evalCount(&f));
+}
+
+test "on Guix System a unit whose name a declared service takes for another program conflicts" {
+    var f: Fixture = .{};
+    try f.init();
+    defer f.deinit();
+    const t = &f.t;
+    try guixSystem(&f, "/gnu/store/aaa-system");
+    try t.write("/usr/bin/guix-daemon", "#!/bin/sh\n", 0o755);
+    try t.write("/usr/lib/systemd/system/guix-daemon.service", "[Service]\nExecStart=/usr/bin/guix-daemon\n", 0o644);
+    f.herd.eval_text = declared_text;
+    try testing.expectEqual(@as(u8, 1), t.run(&.{ "start", "guix-daemon" }));
+    try h.expectContains(t.stderr(), "the name is taken by native service 'guix-daemon'");
+    try testing.expect(!t.exists(available ++ "/guix-daemon.scm"));
+}
+
 test "the index records the file and a lost index is rebuilt from the marker" {
     var f: Fixture = .{};
     try f.init();

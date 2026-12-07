@@ -197,6 +197,25 @@ else
 fi
 expect "stop of a stopped service succeeds" 0 "" systemctl stop e2e-sleeper
 
+if [ "$mode" = guix ]; then
+    # --- Services of the operating-system declaration ---------------------------------------------
+    ntpd_cmd=$(herd status ntpd | sed -n 's/^ *Command: \([^ ]*\).*/\1/p')
+    check "the declaration runs ntpd" test -x "$ntpd_cmd"
+    unit ntpd "ExecStart=$ntpd_cmd -n -g"
+    ntpd_pid=$(hpid ntpd)
+    expect "a unit that runs the program of a declared service answers its state" 0 "active" systemctl is-active ntpd
+    expect "restart of the unit restarts the declared service" 0 "" systemctl restart ntpd
+    wait_for "a new process runs it" 10 sh -c "p=\$(herd status ntpd | sed -n 's/^ *Main PID: \([0-9]*\)\$/\1/p'); [ -n \"\$p\" ] && [ \"\$p\" != $ntpd_pid ]"
+    check "nothing was generated for it" test ! -e /etc/shepherd/available/ntpd.scm
+    check "the declared services are cached with the system generation" grep -q "^native	ntpd	/run/current-system	" /var/lib/fake-systemd/shepherd/index
+    expect "list-units lists it" 0 "ntpd.service" systemctl list-units
+    unit guix-daemon 'ExecStart=/bin/sleep 1018'
+    expect "a unit whose name a declared service takes for another program is refused" 1 "" systemctl start guix-daemon
+    check "the error names the declared service" grep -q "native service 'guix-daemon'" /tmp/stderr
+    check "the declared service still runs" hline guix-daemon "It is running since"
+    rm -f /usr/lib/systemd/system/ntpd.service /usr/lib/systemd/system/guix-daemon.service
+fi
+
 # --- Exit states ----------------------------------------------------------------------------------
 unit e2e-failer 'ExecStart=/bin/sh -c "echo e2e-failer-line; exit 3"'
 unit e2e-clean 'ExecStart=/bin/sh -c "echo e2e-clean-output; echo e2e-clean-error >&2; sleep 0.5"'
