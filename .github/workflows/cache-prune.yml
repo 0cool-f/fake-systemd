@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Deletes superseded Actions caches: per key family (the key without its trailing hash), the KEEP
+# most recently used entries stay, and an older one goes only once unused for KEEP_DAYS days.
+name: cache-prune
+
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: List what would be deleted without deleting it
+        type: boolean
+        default: false
+
+permissions:
+  actions: write
+
+concurrency:
+  group: cache-prune
+  cancel-in-progress: false
+
+jobs:
+  prune:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete superseded caches
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          KEEP: "2"
+          KEEP_DAYS: "2"
+          DRY_RUN: ${{ inputs.dry-run && 'true' || 'false' }}
+        run: |
+          cutoff=$(date -u -d "-$KEEP_DAYS days" +%Y-%m-%dT%H:%M:%SZ)
+          gh cache list --limit 1000 --json id,key,lastAccessedAt,sizeInBytes \
+              --jq '.[] | [.id, .key, .lastAccessedAt, .sizeInBytes] | @tsv' |
+            awk -F '\t' '{ family = $2; sub(/-[0-9a-f]{64}$/, "", family); print family "\t" $0 }' |
+            sort -t "$(printf '\t')" -k1,1 -k4,4r |
+            awk -F '\t' -v keep="$KEEP" -v cutoff="$cutoff" '
+              $1 != family { family = $1; rank = 0 }
+              { rank++ }
+              rank > keep && $4 < cutoff { print $2 "\t" $3 "\t" $5 }' >"$RUNNER_TEMP/prune"
+          freed=0
+          while IFS="$(printf '\t')" read -r id key size; do
+            echo "delete $key ($((size / 1048576)) MiB)"
+            freed=$((freed + size))
+            [ "$DRY_RUN" = true ] || gh cache delete "$id"
+          done <"$RUNNER_TEMP/prune"
+          echo "$(wc -l <"$RUNNER_TEMP/prune") caches, $((freed / 1048576)) MiB$([ "$DRY_RUN" = true ] && echo ' (dry run)')"
