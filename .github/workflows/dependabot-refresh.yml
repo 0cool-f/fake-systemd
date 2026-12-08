@@ -47,3 +47,25 @@ jobs:
           else
             gh issue create --title "$TITLE" --body "$body"
           fi
+
+  # Auto-merge runs with the workflow token, whose merges start no workflow, so merged branches are deleted here.
+  prune-branches:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: read
+    steps:
+      - name: Delete the branches of closed Dependabot pull requests
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh api "repos/$GH_REPO/git/matching-refs/heads/dependabot/" --jq '.[].ref | sub("^refs/heads/"; "")' |
+          while read -r branch; do
+            states=$(gh pr list --state all --head "$branch" --json state --jq '[.[].state] | join(" ")')
+            case " $states " in
+              "  "|*" OPEN "*) continue ;;
+            esac
+            echo "Deleting $branch ($states)"
+            gh api -X DELETE "repos/$GH_REPO/git/refs/heads/$branch"
+          done
