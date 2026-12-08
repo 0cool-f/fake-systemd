@@ -48,7 +48,7 @@ jobs:
             gh issue create --title "$TITLE" --body "$body"
           fi
 
-  # Auto-merge runs with the workflow token, whose merges start no workflow, so merged branches are deleted here.
+  # Deletes the branches of closed Dependabot pull requests that the deletion on merge left behind.
   prune-branches:
     runs-on: ubuntu-latest
     permissions:
