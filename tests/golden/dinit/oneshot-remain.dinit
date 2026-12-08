@@ -3,7 +3,7 @@
 # Source: /usr/lib/systemd/system/oneshot-remain.service
 # Source-Hash: xxh3:0123456789abcdef
 # Body-Hash: xxh3:b00082a065301d76
-# Generator: fake-systemd 0.2.0 dinit/1
+# Generator: fake-systemd VERSION dinit/1
 type = scripted
 command = /usr/bin/fwctl load /etc/fw/rules
 stop-command = /usr/bin/fwctl flush

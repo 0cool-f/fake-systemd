@@ -3,7 +3,7 @@
 # Source: /usr/lib/systemd/system/exec-quoting.service
 # Source-Hash: xxh3:0123456789abcdef
 # Body-Hash: xxh3:1edcc908bf543af1
-# Generator: fake-systemd 0.2.0 dinit/1
+# Generator: fake-systemd VERSION dinit/1
 type = process
 command = /usr/bin/env PLAIN=1 "SPACED=a b" "PRICE=cost $$5" "HASH=a#b" /usr/bin/quoter --name "two words" --tag its "--path=/tmp/x#y" --cost=$$5 --empty ""
 restart = false

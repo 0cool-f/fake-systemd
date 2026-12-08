@@ -96,12 +96,6 @@ fn expectKnownKeys(body: []const u8) !void {
     }
 }
 
-fn updateRequested() bool {
-    var env = testing.environ.createMap(testing.allocator) catch return false;
-    defer env.deinit();
-    return env.get("FAKE_SYSTEMD_UPDATE_GOLDEN") != null;
-}
-
 const Loaded = struct {
     name: h.unit.name.Name,
     resolved: h.unit.resolve.Resolved,
@@ -148,15 +142,7 @@ fn runEntry(e: Entry) !void {
     try testing.expect(parsed.bodyIntact());
     try expectKnownKeys(parsed.rest);
 
-    if (updateRequested()) {
-        const path = try std.fmt.allocPrint(a, "tests/golden/dinit/{s}", .{e.golden});
-        try std.Io.Dir.cwd().writeFile(testing.io, .{ .sub_path = path, .data = file.content });
-        return;
-    }
-    testing.expectEqualStrings(e.expected, file.content) catch |err| {
-        std.debug.print("golden mismatch for {s}\n", .{e.golden});
-        return err;
-    };
+    try h.expectGolden(a, try std.fmt.allocPrint(a, "tests/golden/dinit/{s}", .{e.golden}), e.expected, file.content);
 }
 
 test "corpus translates to the golden dinit services" {
@@ -209,15 +195,7 @@ fn runRunitEntry(e: Entry, golden_dir: []const u8, expected: []const u8) !void {
     }
 
     const text = try composeRunit(a, e.dest, generated.files);
-    if (updateRequested()) {
-        const path = try std.fmt.allocPrint(a, "tests/golden/{s}/{s}", .{ golden_dir, e.golden });
-        try std.Io.Dir.cwd().writeFile(testing.io, .{ .sub_path = path, .data = text });
-        return;
-    }
-    testing.expectEqualStrings(expected, text) catch |err| {
-        std.debug.print("golden mismatch for {s}\n", .{e.golden});
-        return err;
-    };
+    try h.expectGolden(a, try std.fmt.allocPrint(a, "tests/golden/{s}/{s}", .{ golden_dir, e.golden }), expected, text);
 }
 
 const runit_dest = "/etc/sv/";
@@ -351,15 +329,7 @@ fn runS6Entry(flavor: Flavor, e: Entry, golden_dir: []const u8, expected: []cons
         .rc => "/etc/s6-rc/source",
     };
     const text = try composeRunit(a, root, generated.files);
-    if (updateRequested()) {
-        const path = try std.fmt.allocPrint(a, "tests/golden/{s}/{s}", .{ golden_dir, e.golden });
-        try std.Io.Dir.cwd().writeFile(testing.io, .{ .sub_path = path, .data = text });
-        return;
-    }
-    testing.expectEqualStrings(expected, text) catch |err| {
-        std.debug.print("golden mismatch for {s}/{s}\n", .{ golden_dir, e.golden });
-        return err;
-    };
+    try h.expectGolden(a, try std.fmt.allocPrint(a, "tests/golden/{s}/{s}", .{ golden_dir, e.golden }), expected, text);
 }
 
 fn s6Entry(
@@ -494,15 +464,7 @@ fn runOpenRcEntry(e: Entry, expected: []const u8) !void {
     try testing.expectEqualStrings("#!/sbin/openrc-run\n", parsed.shebang);
     try expectKnownOpenRcSyntax(parsed.rest);
 
-    if (updateRequested()) {
-        const path = try std.fmt.allocPrint(a, "tests/golden/openrc/{s}", .{e.golden});
-        try std.Io.Dir.cwd().writeFile(testing.io, .{ .sub_path = path, .data = file.content });
-        return;
-    }
-    testing.expectEqualStrings(expected, file.content) catch |err| {
-        std.debug.print("golden mismatch for {s}\n", .{e.golden});
-        return err;
-    };
+    try h.expectGolden(a, try std.fmt.allocPrint(a, "tests/golden/openrc/{s}", .{e.golden}), expected, file.content);
 }
 
 test "corpus translates to the golden OpenRC scripts" {
@@ -599,15 +561,7 @@ fn runSysvinitEntry(variant: sysvinit_world.Variant, golden_dir: []const u8, e: 
     try expectLsbHeader(variant, parsed.rest);
     try expectShellSyntax(&t, file.content);
 
-    if (updateRequested()) {
-        const path = try std.fmt.allocPrint(a, "tests/golden/{s}/{s}", .{ golden_dir, e.golden });
-        try std.Io.Dir.cwd().writeFile(testing.io, .{ .sub_path = path, .data = file.content });
-        return;
-    }
-    testing.expectEqualStrings(expected, file.content) catch |err| {
-        std.debug.print("golden mismatch for {s}/{s}\n", .{ golden_dir, e.golden });
-        return err;
-    };
+    try h.expectGolden(a, try std.fmt.allocPrint(a, "tests/golden/{s}/{s}", .{ golden_dir, e.golden }), expected, file.content);
 }
 
 test "corpus translates to the golden Debian sysvinit scripts" {
@@ -706,15 +660,7 @@ fn runFinitEntry(e: Entry, expected: []const u8) !void {
     }
 
     const text = try composeRunit(a, "/etc/finit.d/available", generated.files);
-    if (updateRequested()) {
-        const path = try std.fmt.allocPrint(a, "tests/golden/finit/{s}", .{e.golden});
-        try std.Io.Dir.cwd().writeFile(testing.io, .{ .sub_path = path, .data = text });
-        return;
-    }
-    testing.expectEqualStrings(expected, text) catch |err| {
-        std.debug.print("golden mismatch for finit/{s}\n", .{e.golden});
-        return err;
-    };
+    try h.expectGolden(a, try std.fmt.allocPrint(a, "tests/golden/finit/{s}", .{e.golden}), expected, text);
 }
 
 test "corpus translates to the golden finit services" {
@@ -812,15 +758,7 @@ fn runS66Entry(e: Entry, expected: []const u8) !void {
     try testing.expect(std.mem.startsWith(u8, std.mem.trimStart(u8, parsed.rest, "#"), " fake-systemd flags:") or std.mem.startsWith(u8, parsed.rest, "[Main]\n"));
     try expectFrontendSyntax(&t, parsed.rest);
 
-    if (updateRequested()) {
-        const path = try std.fmt.allocPrint(a, "tests/golden/66/{s}.66", .{e.golden});
-        try std.Io.Dir.cwd().writeFile(testing.io, .{ .sub_path = path, .data = file.content });
-        return;
-    }
-    testing.expectEqualStrings(expected, file.content) catch |err| {
-        std.debug.print("golden mismatch for 66/{s}.66\n", .{e.golden});
-        return err;
-    };
+    try h.expectGolden(a, try std.fmt.allocPrint(a, "tests/golden/66/{s}.66", .{e.golden}), expected, file.content);
 }
 
 test "corpus translates to the golden 66 frontend files" {
@@ -930,15 +868,7 @@ fn runShepherdEntry(e: Entry, expected: []const u8) !void {
     try expectKnownSchemeSyntax(parsed.rest);
 
     const text = try composeRunit(a, "/etc/shepherd/available", generated.files);
-    if (updateRequested()) {
-        const path = try std.fmt.allocPrint(a, "tests/golden/shepherd/{s}", .{e.golden});
-        try std.Io.Dir.cwd().writeFile(testing.io, .{ .sub_path = path, .data = text });
-        return;
-    }
-    testing.expectEqualStrings(expected, text) catch |err| {
-        std.debug.print("golden mismatch for shepherd/{s}\n", .{e.golden});
-        return err;
-    };
+    try h.expectGolden(a, try std.fmt.allocPrint(a, "tests/golden/shepherd/{s}", .{e.golden}), expected, text);
 }
 
 test "corpus translates to the golden Shepherd services" {
@@ -994,15 +924,7 @@ fn runBusyboxEntry(setup: busybox_world.Setup, e: Entry, expected: []const u8) !
         break :blk generated.files[0].content;
     } else try composeRunit(a, dir, generated.files);
     const golden_dir = if (setup == .inittab) "busybox-inittab" else "busybox-runsv";
-    if (updateRequested()) {
-        const path = try std.fmt.allocPrint(a, "tests/golden/{s}/{s}", .{ golden_dir, e.golden });
-        try std.Io.Dir.cwd().writeFile(testing.io, .{ .sub_path = path, .data = text });
-        return;
-    }
-    testing.expectEqualStrings(expected, text) catch |err| {
-        std.debug.print("golden mismatch for {s}/{s}\n", .{ golden_dir, e.golden });
-        return err;
-    };
+    try h.expectGolden(a, try std.fmt.allocPrint(a, "tests/golden/{s}/{s}", .{ golden_dir, e.golden }), expected, text);
 }
 
 test "corpus translates to the golden BusyBox runsvdir services" {
@@ -1044,15 +966,7 @@ fn runNoshEntry(e: Entry, expected: []const u8) !void {
     try testing.expect(std.mem.startsWith(u8, parsed.rest, "# nosh converts the unit itself: system-control convert-systemd-units\ndirectory "));
 
     const text = try composeRunit(a, "/etc/service-bundles/fake-systemd", generated.files);
-    if (updateRequested()) {
-        const path = try std.fmt.allocPrint(a, "tests/golden/nosh/{s}", .{e.golden});
-        try std.Io.Dir.cwd().writeFile(testing.io, .{ .sub_path = path, .data = text });
-        return;
-    }
-    testing.expectEqualStrings(expected, text) catch |err| {
-        std.debug.print("golden mismatch for nosh/{s}\n", .{e.golden});
-        return err;
-    };
+    try h.expectGolden(a, try std.fmt.allocPrint(a, "tests/golden/nosh/{s}", .{e.golden}), expected, text);
 }
 
 test "corpus translates to the golden nosh records" {

@@ -129,7 +129,7 @@ test "help and version" {
     try setup(&t);
     defer t.deinit();
     try testing.expectEqual(@as(u8, 0), t.run(&.{"--version"}));
-    try testing.expectEqualStrings("fake-systemd 0.2.0\nbackend: fake\n", t.stdout());
+    try testing.expectEqualStrings("fake-systemd " ++ h.backend.interface.version ++ "\nbackend: fake\n", t.stdout());
     try testing.expectEqual(@as(u8, 0), t.run(&.{"--help"}));
     try h.expectContains(t.stdout(), "systemctl [OPTIONS...] COMMAND [UNIT...]");
 }

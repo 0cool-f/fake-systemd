@@ -3,7 +3,7 @@
 # Source: /usr/lib/systemd/system/backup-job.service
 # Source-Hash: xxh3:0123456789abcdef
 # Body-Hash: xxh3:c9cec2bab7687fde
-# Generator: fake-systemd 0.2.0 dinit/1
+# Generator: fake-systemd VERSION dinit/1
 type = scripted
 command = /usr/bin/backup --all
 restart = false

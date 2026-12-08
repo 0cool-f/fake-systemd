@@ -87,7 +87,7 @@ test "enable writes the pipeline, lists it in the boot bundle, compiles and upda
     try testing.expectEqual(@as(u8, 0), t.run(&.{ "enable", "foo" }));
     const run = marker.parse(try t.read(sources ++ "/foo-srv/run")).?;
     try testing.expectEqualStrings("foo.service", run.marker.unit);
-    try testing.expectEqualStrings("fake-systemd 0.2.0 s6-rc/2", run.marker.generator);
+    try testing.expectEqualStrings(h.generator("s6-rc/2"), run.marker.generator);
     try testing.expect(run.bodyIntact());
     try testing.expectEqualStrings("longrun\n", try t.read(sources ++ "/foo-srv/type"));
     try testing.expectEqualStrings("foo-log\n", try t.read(sources ++ "/foo-srv/producer-for"));

@@ -86,7 +86,7 @@ test "enable generates the file, links it in init.d and writes the loader that s
     try testing.expectEqual(@as(u8, 0), t.run(&.{ "enable", "foo" }));
     const parsed = marker.parse(try t.read(available ++ "/foo.scm")).?;
     try testing.expectEqualStrings("foo.service", parsed.marker.unit);
-    try testing.expectEqualStrings("fake-systemd 0.2.0 shepherd/1", parsed.marker.generator);
+    try testing.expectEqualStrings(h.generator("shepherd/1"), parsed.marker.generator);
     try testing.expect(parsed.bodyIntact());
     try testing.expectEqualStrings("#!\n", parsed.shebang);
     try testing.expect(std.mem.startsWith(u8, parsed.rest, "!#\n(use-modules (shepherd service))\n"));

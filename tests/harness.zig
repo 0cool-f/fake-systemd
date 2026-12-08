@@ -163,6 +163,26 @@ pub const Harness = struct {
     }
 };
 
+/// Generator of the current version for `backend_and_number` (such as `runit/3`), as generated files carry it.
+pub fn generator(comptime backend_and_number: []const u8) []const u8 {
+    return "fake-systemd " ++ backend.interface.version ++ " " ++ backend_and_number;
+}
+
+/// Golden files hold this in place of the version, so a version bump leaves them unchanged.
+pub const golden_version = "VERSION";
+
+/// Compares `actual`, with its version replaced by `golden_version`, with the golden file at `path`,
+/// or rewrites that file when `FAKE_SYSTEMD_UPDATE_GOLDEN` is set.
+pub fn expectGolden(a: std.mem.Allocator, path: []const u8, expected: []const u8, actual: []const u8) !void {
+    const text = try std.mem.replaceOwned(u8, a, actual, "fake-systemd " ++ backend.interface.version ++ " ", "fake-systemd " ++ golden_version ++ " ");
+    const env = try testing.environ.createMap(a);
+    if (env.get("FAKE_SYSTEMD_UPDATE_GOLDEN") != null) return Io.Dir.cwd().writeFile(testing.io, .{ .sub_path = path, .data = text });
+    testing.expectEqualStrings(expected, text) catch |err| {
+        std.debug.print("golden mismatch for {s}\n", .{path});
+        return err;
+    };
+}
+
 pub fn contains(haystack: []const u8, needle: []const u8) bool {
     return std.mem.find(u8, haystack, needle) != null;
 }

@@ -4,7 +4,7 @@
 # Source: /usr/lib/systemd/system/notify-service.service
 # Source-Hash: xxh3:0123456789abcdef
 # Body-Hash: xxh3:de52f69fb5dae8bc
-# Generator: fake-systemd 0.2.0 procd/3
+# Generator: fake-systemd VERSION procd/3
 # Notify-style database
 # KillSignal= is not honored: procd stops an instance with SIGTERM
 

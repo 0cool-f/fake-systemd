@@ -5,7 +5,7 @@
 # Source: /usr/lib/systemd/system/runtime-dir.service
 # Source-Hash: xxh3:0123456789abcdef
 # Body-Hash: xxh3:a31479db88122c71
-# Generator: fake-systemd 0.2.0 shepherd/1
+# Generator: fake-systemd VERSION shepherd/1
 !#
 ;; ExecStopPost= runs when the service is stopped, not when its process ends by itself
 (use-modules (shepherd service))

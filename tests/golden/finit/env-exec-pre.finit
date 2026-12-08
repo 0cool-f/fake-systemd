@@ -4,5 +4,5 @@
 # Source: /usr/lib/systemd/system/env-exec-pre.service
 # Source-Hash: xxh3:0123456789abcdef
 # Body-Hash: xxh3:f32e67de9e577ea4
-# Generator: fake-systemd 0.2.0 finit/1
+# Generator: fake-systemd VERSION finit/1
 service [2345] name:env-exec-pre norestart /usr/bin/fake-systemd --exec env-exec-pre.service --log -- Web application with a prepared environment

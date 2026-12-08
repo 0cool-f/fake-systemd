@@ -4,7 +4,7 @@
 # Source: /usr/lib/systemd/system/simple-daemon.service
 # Source-Hash: xxh3:0123456789abcdef
 # Body-Hash: xxh3:7196b82f68ed38da
-# Generator: fake-systemd 0.2.0 procd/3
+# Generator: fake-systemd VERSION procd/3
 # Example metrics exporter
 # Restart=on-failure is approximated by respawning on every exit
 

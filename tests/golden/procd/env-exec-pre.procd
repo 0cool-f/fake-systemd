@@ -4,7 +4,7 @@
 # Source: /usr/lib/systemd/system/env-exec-pre.service
 # Source-Hash: xxh3:0123456789abcdef
 # Body-Hash: xxh3:78e5a6ae7d0483f5
-# Generator: fake-systemd 0.2.0 procd/3
+# Generator: fake-systemd VERSION procd/3
 # Web application with a prepared environment
 
 USE_PROCD=1

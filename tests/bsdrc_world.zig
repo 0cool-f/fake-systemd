@@ -156,12 +156,6 @@ pub const Entry = struct {
     expected: []const u8,
 };
 
-pub fn updateRequested() bool {
-    var env = testing.environ.createMap(testing.allocator) catch return false;
-    defer env.deinit();
-    return env.get("FAKE_SYSTEMD_UPDATE_GOLDEN") != null;
-}
-
 pub const Loaded = struct {
     name: h.unit.name.Name,
     resolved: h.unit.resolve.Resolved,
@@ -194,15 +188,7 @@ pub fn expectShellSyntax(t: *h.Harness, content: []const u8) !void {
 
 /// Compares `content` with the golden file, or rewrites it when `FAKE_SYSTEMD_UPDATE_GOLDEN` is set.
 pub fn expectGolden(a: std.mem.Allocator, dir: []const u8, e: Entry, content: []const u8) !void {
-    if (updateRequested()) {
-        const path = try std.fmt.allocPrint(a, "tests/golden/{s}/{s}", .{ dir, e.golden });
-        try std.Io.Dir.cwd().writeFile(testing.io, .{ .sub_path = path, .data = content });
-        return;
-    }
-    testing.expectEqualStrings(e.expected, content) catch |err| {
-        std.debug.print("golden mismatch for {s}/{s}\n", .{ dir, e.golden });
-        return err;
-    };
+    try h.expectGolden(a, try std.fmt.allocPrint(a, "tests/golden/{s}/{s}", .{ dir, e.golden }), e.expected, content);
 }
 
 pub fn entry(

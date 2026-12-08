@@ -4,5 +4,5 @@
 # Source: /usr/lib/systemd/system/exec-vars.service
 # Source-Hash: xxh3:0123456789abcdef
 # Body-Hash: xxh3:65ef37b967ad5382
-# Generator: fake-systemd 0.2.0 finit/1
+# Generator: fake-systemd VERSION finit/1
 service [2345] name:exec-vars norestart /usr/bin/fake-systemd --exec exec-vars.service --log -- Command lines with variable expansion

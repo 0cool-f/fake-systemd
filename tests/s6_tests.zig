@@ -82,7 +82,7 @@ test "enable generates the service directory, links it and asks s6-svscan to sca
     try testing.expectEqual(@as(u8, 0), t.run(&.{ "enable", "foo" }));
     const parsed = marker.parse(try t.read(sv ++ "/foo/run")).?;
     try testing.expectEqualStrings("foo.service", parsed.marker.unit);
-    try testing.expectEqualStrings("fake-systemd 0.2.0 s6/3", parsed.marker.generator);
+    try testing.expectEqualStrings(h.generator("s6/3"), parsed.marker.generator);
     try testing.expect(parsed.bodyIntact());
     try testing.expect(t.exists(sv ++ "/foo/finish"));
     try testing.expect(t.exists(sv ++ "/foo/log/run"));
@@ -835,7 +835,7 @@ test "two units that map to the same service directory are not both generated" {
     try f.init();
     defer f.deinit();
     const t = &f.t;
-    try t.write(sv ++ "/foo/run", try marker.compose(t.a(), "bar.service", "/x", 1, "fake-systemd 0.2.0 s6/1", "exec x\n"), 0o755);
+    try t.write(sv ++ "/foo/run", try marker.compose(t.a(), "bar.service", "/x", 1, h.generator("s6/1"), "exec x\n"), 0o755);
     try testing.expect(t.run(&.{ "enable", "foo" }) != 0);
     try h.expectContains(t.stderr(), "already generated for another unit");
     try h.expectContains(try t.read(sv ++ "/foo/run"), "# Unit: bar.service\n");

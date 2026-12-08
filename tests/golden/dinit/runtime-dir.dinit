@@ -3,7 +3,7 @@
 # Source: /usr/lib/systemd/system/runtime-dir.service
 # Source-Hash: xxh3:0123456789abcdef
 # Body-Hash: xxh3:f1fd688eb362426b
-# Generator: fake-systemd 0.2.0 dinit/1
+# Generator: fake-systemd VERSION dinit/1
 type = process
 command = /usr/bin/fake-systemd --exec runtime-dir.service
 restart = false

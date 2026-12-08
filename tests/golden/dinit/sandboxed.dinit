@@ -3,7 +3,7 @@
 # Source: /usr/lib/systemd/system/sandboxed.service
 # Source-Hash: xxh3:0123456789abcdef
 # Body-Hash: xxh3:bf8a6abca057bad5
-# Generator: fake-systemd 0.2.0 dinit/1
+# Generator: fake-systemd VERSION dinit/1
 type = process
 command = /usr/bin/sandboxd
 restart = on-failure

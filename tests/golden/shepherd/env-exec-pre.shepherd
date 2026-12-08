@@ -5,7 +5,7 @@
 # Source: /usr/lib/systemd/system/env-exec-pre.service
 # Source-Hash: xxh3:0123456789abcdef
 # Body-Hash: xxh3:432eaa145ec598de
-# Generator: fake-systemd 0.2.0 shepherd/1
+# Generator: fake-systemd VERSION shepherd/1
 !#
 (use-modules (shepherd service))
 

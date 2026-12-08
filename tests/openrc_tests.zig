@@ -115,7 +115,7 @@ test "enable generates the script, links it with rc-update and starts nothing" {
     try testing.expectEqual(@as(u8, 0), t.run(&.{ "enable", "foo" }));
     const parsed = marker.parse(try t.read(init_d ++ "/foo")).?;
     try testing.expectEqualStrings("foo.service", parsed.marker.unit);
-    try testing.expectEqualStrings("fake-systemd 0.2.0 openrc/2", parsed.marker.generator);
+    try testing.expectEqualStrings(h.generator("openrc/2"), parsed.marker.generator);
     try testing.expect(parsed.bodyIntact());
     try testing.expectEqualStrings("#!/sbin/openrc-run\n", parsed.shebang);
     try testing.expectEqual(@as(u16, 0o755), (try t.fs.stat(init_d ++ "/foo")).mode);

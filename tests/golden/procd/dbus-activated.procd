@@ -4,7 +4,7 @@
 # Source: /usr/lib/systemd/system/dbus-activated.service
 # Source-Hash: xxh3:0123456789abcdef
 # Body-Hash: xxh3:d885d6f5513a5c82
-# Generator: fake-systemd 0.2.0 procd/3
+# Generator: fake-systemd VERSION procd/3
 # Bus-activated helper
 
 USE_PROCD=1

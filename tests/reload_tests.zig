@@ -331,7 +331,7 @@ test "a unit of the index whose files lie outside the service directories is nev
     try setup(&t);
     defer t.deinit();
     const body = "x\n";
-    const victim = try marker.compose(t.a(), "evil.service", "/s/evil.service", 1, "fake-systemd 0.2.0 fake/1", body);
+    const victim = try marker.compose(t.a(), "evil.service", "/s/evil.service", 1, h.generator("fake/1"), body);
     try t.write("/etc/victim", victim, 0o644);
     const hex = "xxh3:0000000000000001";
     const line = try std.fmt.allocPrint(

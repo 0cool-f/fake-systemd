@@ -3,7 +3,7 @@
 # Source: /usr/lib/systemd/system/user-ldap.service
 # Source-Hash: xxh3:0123456789abcdef
 # Body-Hash: xxh3:08886bc6288bae96
-# Generator: fake-systemd 0.2.0 66/1
+# Generator: fake-systemd VERSION 66/1
 # fake-systemd flags: restarts
 [Main]
 Type = classic
