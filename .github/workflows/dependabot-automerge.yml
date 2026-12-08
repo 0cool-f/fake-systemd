@@ -1,8 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Asks GitHub to squash-merge Dependabot pull requests once the checks required on main pass.
+# Asks GitHub to squash-merge Dependabot pull requests once the checks required on main pass, and deletes
+# the branch of a merged one, since the repository setting does not delete branches merged by auto-merge.
 name: dependabot-automerge
 
-on: pull_request
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
 
 permissions:
   contents: write
@@ -10,7 +13,7 @@ permissions:
 
 jobs:
   automerge:
-    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    if: github.event.action != 'closed' && github.event.pull_request.user.login == 'dependabot[bot]'
     runs-on: ubuntu-latest
     steps:
       - name: Enable auto-merge
@@ -18,3 +21,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_URL: ${{ github.event.pull_request.html_url }}
         run: gh pr merge --auto --squash "$PR_URL"
+
+  delete-branch:
+    if: github.event.action == 'closed' && github.event.pull_request.merged && github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete the merged branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ github.event.pull_request.head.ref }}
+        # A branch that GitHub already deleted answers 422 or 404, which is not an error here.
+        run: |
+          if ! out=$(gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$REF" 2>&1); then
+            case $out in
+              *"Reference does not exist"*|*"Not Found"*) echo "$REF is already deleted" ;;
+              *) echo "$out" >&2; exit 1 ;;
+            esac
+          fi
