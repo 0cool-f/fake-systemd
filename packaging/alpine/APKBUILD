@@ -1,7 +1,7 @@
 # Contributor: 0cool-f <0cool-f@users.noreply.github.com>
 # Maintainer: 0cool-f <0cool-f@users.noreply.github.com>
 pkgname=fake-systemd
-pkgver=0.2.0
+pkgver=0.2.1
 pkgrel=0
 pkgdesc="systemctl and journalctl compatibility layer for systems without systemd"
 url="https://github.com/0cool-f/fake-systemd"
@@ -32,5 +32,5 @@ package() {
 }
 
 sha512sums="
-8490dc4cf8c72574b286f5e7ce342acd92558c06d55a80f45863dacb66cb36c640fa265e7c9fa923acf5bb353d95129801438f5091b7a3cd4c483614b1c38478  fake-systemd-0.2.0.tar.gz
+f527c945a2bcf2e4a3b6b0ad0df241f4ce7d92aa7f0a5c38e80a3b01362799a482f2b7cb5c4fa882c56551527a983ae5288022a83b4ea4af7b96a73b666d216b  fake-systemd-0.2.1.tar.gz
 "
