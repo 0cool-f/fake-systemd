@@ -388,7 +388,11 @@ fn ensureLogDirDepth(self: *Dinit, service: []const u8, depth: usize) void {
 fn ctlArgv(env: Env, tail: []const []const u8) ![]const []const u8 {
     var argv: std.ArrayList([]const u8) = .empty;
     try argv.append(env.ctx.gpa, ctl);
-    if (env.ctx.scope == .user) try argv.append(env.ctx.gpa, "--user");
+    // dinitctl talks to the user instance by default when not run as root, so system scope names it then.
+    switch (env.ctx.scope) {
+        .user => try argv.append(env.ctx.gpa, "--user"),
+        .system => if (env.ctx.uid != 0) try argv.append(env.ctx.gpa, "--system"),
+    }
     try argv.appendSlice(env.ctx.gpa, tail);
     return argv.items;
 }

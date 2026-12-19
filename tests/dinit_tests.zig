@@ -297,6 +297,19 @@ test "user scope uses --user, the personal directory and the user boot directory
     try testing.expect(t.rec.callIs(2, &.{ "/usr/bin/fake-systemd", "--exec", "foo.service", "--user", "--phase", "reload" }));
 }
 
+test "system scope run by a user names the system instance, which dinitctl does not pick for a user" {
+    var f: Fixture = .{};
+    try f.init();
+    defer f.deinit();
+    const t = &f.t;
+    try t.environ.put("HOME", "/home/tester");
+    t.ctx = try .init(t.a(), testing.io, &t.fs, &t.diag, &t.environ, .system, 1000);
+    try t.write("/usr/lib/systemd/system/foo.service", "[Service]\nExecStart=/usr/bin/foo\n", 0o644);
+    t.rec.stdout = started_text;
+    try testing.expectEqual(@as(u8, 0), t.run(&.{ "is-active", "foo" }));
+    try testing.expect(t.rec.callIs(0, &.{ "dinitctl", "--system", "status", "foo" }));
+}
+
 test "a template instance becomes name-instance in dinit" {
     var f: Fixture = .{};
     try f.init();
